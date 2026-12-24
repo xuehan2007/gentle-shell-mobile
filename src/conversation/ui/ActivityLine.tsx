@@ -14,6 +14,8 @@ export interface ActivityLineProps {
   working: boolean;
   stopping: boolean;
   startedAt: number | null;
+  /** Live output speed of the streaming answer, when one is streaming. */
+  rate?: number | null;
   phase: string | null;
   tool: string | null;
   queued: number;
@@ -24,7 +26,7 @@ export interface ActivityLineProps {
 
 export const TINY = 420;
 
-export function ActivityLine({ working, stopping, startedAt, phase, tool, queued, status, collapse = false, onSendNow }: ActivityLineProps) {
+export function ActivityLine({ working, stopping, startedAt, rate = null, phase, tool, queued, status, collapse = false, onSendNow }: ActivityLineProps) {
   useTheme();
   const t = useT();
   const now = useNow(1000, working && startedAt != null);
@@ -36,6 +38,7 @@ export function ActivityLine({ working, stopping, startedAt, phase, tool, queued
         {working ? (
           <>
             {startedAt != null && now ? <Text style={styles.clock}>{clock(now - startedAt)}</Text> : null}
+            {rate != null ? <Text style={styles.clock}>{`${rate.toFixed(1)} tok/s`}</Text> : null}
             <Separator />
             <Text numberOfLines={1} style={[styles.phase, stopping && { color: colors.muted }]}>{`✿ ${word}`}</Text>
             {tool ? (

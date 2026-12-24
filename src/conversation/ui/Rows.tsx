@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useT } from '../../i18n';
 import { Markdown } from '../../markdown/Markdown';
 import { card, colors, withAlpha } from '../../theme';
+import { formatDuration } from '../display';
 import { Glyph } from '../../theme/Glyph';
 import { Appear } from '../../ui/motion';
 import type { AssistantItem, CommandOutputItem, CustomItem, Item, NoticeTone, ShellItem, ToolItem } from '../types';
@@ -87,8 +88,16 @@ function AssistantColumn({ item }: { item: AssistantItem }) {
       {parts}
       {item.streaming && !thinkingLive ? <WorkingIndicator label={t('session.view.working')} since={startedAt} /> : null}
       {item.error ? <NoticeCard tone="bad" text={item.error} /> : null}
+      {item.stats && hasText(item) ? (
+        <Text style={styles.stats}>{`${formatDuration(item.stats.durationMs)} · ${item.stats.tokPerSec.toFixed(1)} tok/s`}</Text>
+      ) : null}
     </View>
   );
+}
+
+/** Whether the answer has text of its own: stats show only under the final answer, not a thought or tool call. */
+function hasText(item: AssistantItem): boolean {
+  return item.blocks.some((b) => b.type === 'text' && b.text.trim().length > 0);
 }
 
 const NOTICE = themed(() => ({
@@ -127,6 +136,7 @@ function CommandOutputRow({ item }: { item: CommandOutputItem }) {
 const styles = themed(() => StyleSheet.create({
   row: { paddingHorizontal: 12 },
   column: { gap: 12 },
+  stats: { color: colors.faint, fontFamily: 'monospace', fontSize: 10.5 },
   afterThought: { paddingTop: 8 },
   petal: { position: 'absolute', left: -8, top: 2, bottom: 0, width: 2, borderRadius: 1, backgroundColor: withAlpha(colors.accent, 0.75) },
   notice: { ...card(), flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingHorizontal: 12, paddingVertical: 8 },

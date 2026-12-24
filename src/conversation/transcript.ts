@@ -1,6 +1,7 @@
 import { t } from '../i18n';
 import { queueOn, queueOnSnapshot } from './queue';
 import type {
+  AnswerStats,
   CommandOutputItem,
   Block,
   Item,
@@ -135,6 +136,9 @@ export function emptyTranscript(): TranscriptState {
     diagnostics: { ignored: 0, ignoredTypes: {} },
     streamKey: null,
     seq: 0,
+    streamStartedAt: null,
+    streamSamples: [],
+    turnStartedAt: null,
   };
 }
 
@@ -167,7 +171,7 @@ export function loadSnapshot(snapshot: Rec, options: { now: number; previous?: T
     questions,
     agent: {
       working: streaming,
-      startedAt: streaming ? (options.since ?? options.now) : null,
+      startedAt: streaming ? (previous.agent.working && previous.agent.startedAt != null ? previous.agent.startedAt : (options.since ?? options.now)) : null,
       model: modelOf(state.model),
       thinkingLevel: present(state.thinkingLevel) ? state.thinkingLevel : null,
       queue: queueOnSnapshot(previous.agent.queue, streaming),
@@ -176,6 +180,9 @@ export function loadSnapshot(snapshot: Rec, options: { now: number; previous?: T
     diagnostics: previous.diagnostics,
     streamKey: null,
     seq,
+    streamStartedAt: null,
+    streamSamples: [],
+    turnStartedAt: streaming ? (previous.turnStartedAt ?? options.since ?? options.now) : null,
   };
 }
 
@@ -427,10 +434,14 @@ export function applyRecord(state: TranscriptState, record: unknown, now: number
   let questions = state.questions;
   let diagnostics = state.diagnostics;
   let lastUsage = state.lastUsage;
+  let streamStartedAt = state.streamStartedAt;
+  let streamSamples = state.streamSamples;
+  let turnStartedAt = state.turnStartedAt;
 
   switch (r.type) {
     case 'agent_start':
       agent = { ...agent, working: true, startedAt: agent.startedAt ?? now };
+      turnStartedAt = state.turnStartedAt ?? now;
       break;
     case 'agent_end':
       // The desktop keeps running until agent_settled: retries and compaction may still follow.
@@ -439,6 +450,9 @@ export function applyRecord(state: TranscriptState, record: unknown, now: number
       d.closeStream();
       d.settleTools();
       agent = { ...agent, working: false, startedAt: null, queue: queueOn(agent.queue, r) };
+      turnStartedAt = null;
+      streamStartedAt = null;
+      streamSamples = [];
       break;
     case 'message_start': {
       const m = rec(r.message);
@@ -450,6 +464,8 @@ export function applyRecord(state: TranscriptState, record: unknown, now: number
         const key = d.key('assistant');
         d.push({ kind: 'assistant', key, blocks: blocksOf(m.content), streaming: true, error: null });
         d.streamKey = key;
+        streamStartedAt = now;
+        streamSamples = [];
       }
       break;
     }
@@ -463,6 +479,7 @@ export function applyRecord(state: TranscriptState, record: unknown, now: number
       if (item?.kind !== 'assistant') break;
       const blocks = updateBlocks(item.blocks, rec(r.assistantMessageEvent));
       if (blocks !== item.blocks) d.replace(ix, { ...item, blocks });
+      streamSamples = sampleStream(streamSamples, blocks, usage?.output, now);
       break;
     }
     case 'message_end': {
@@ -475,9 +492,14 @@ export function applyRecord(state: TranscriptState, record: unknown, now: number
         const ix = d.stream();
         const item = d.items[ix];
         if (item?.kind !== 'assistant') break;
-        d.replace(ix, { ...item, blocks: blocksOf(m.content), streaming: false, error: assistantError(m) });
+        const blocks = blocksOf(m.content);
+        const usage = usageOf(m.usage);
+        const stats = answerStats(streamStartedAt, now, usage?.output ?? 0);
+        d.replace(ix, { ...item, blocks, streaming: false, error: assistantError(m), ...(stats ? { stats } : {}) });
         d.streamKey = null;
-        lastUsage = usageOf(m.usage) ?? lastUsage;
+        lastUsage = usage ?? lastUsage;
+        streamStartedAt = null;
+        streamSamples = [];
       }
       break;
     }
@@ -565,7 +587,57 @@ export function applyRecord(state: TranscriptState, record: unknown, now: number
     }
   }
 
-  return { ...state, items: d.items, seq: d.seq, streamKey: d.streamKey, agent, questions, diagnostics, lastUsage };
+  return { ...state, items: d.items, seq: d.seq, streamKey: d.streamKey, agent, questions, diagnostics, lastUsage, streamStartedAt, streamSamples, turnStartedAt };
+}
+
+const SAMPLE_WINDOW_MS = 3000;
+const SAMPLE_MAX = 64;
+
+function blockChars(blocks: readonly Block[]): number {
+  let n = 0;
+  for (const block of blocks) if (block.type === 'text' || block.type === 'thinking') n += [...block.text].length;
+  return n;
+}
+
+/** Recent (time, output tokens) samples of the streaming answer, trimmed to the window. */
+function sampleStream(
+  samples: readonly { at: number; tokens: number }[],
+  blocks: readonly Block[],
+  usageOutput: number | undefined,
+  now: number,
+): readonly { at: number; tokens: number }[] {
+  const tokens = usageOutput != null && usageOutput > 0 ? usageOutput : Math.floor(blockChars(blocks) / 4);
+  const next = [...samples, { at: now, tokens }];
+  while (next.length > SAMPLE_MAX && next[0].at < now - SAMPLE_WINDOW_MS * 2) next.shift();
+  return next;
+}
+
+/** Output speed over the last few seconds of the streaming answer; null until there is one. */
+export function liveTokPerSec(state: TranscriptState, now: number): number | null {
+  const samples = state.streamSamples;
+  if (!state.agent.working || samples.length < 2) return null;
+  const last = samples[samples.length - 1];
+  if (now - last.at > SAMPLE_WINDOW_MS) return null;
+  let base = samples[0];
+  for (const sample of samples) {
+    if (last.at - sample.at <= SAMPLE_WINDOW_MS) {
+      base = sample;
+      break;
+    }
+  }
+  const secs = (last.at - base.at) / 1000;
+  if (secs < 0.2) return null;
+  const tokens = last.tokens - base.tokens;
+  if (tokens <= 0) return null;
+  return tokens / secs;
+}
+
+/** How a finished answer performed; null when too short to say. */
+function answerStats(startedAt: number | null, endedAt: number, outputTokens: number): AnswerStats | null {
+  if (startedAt == null) return null;
+  const durationMs = endedAt - startedAt;
+  if (durationMs < 50) return null;
+  return { durationMs, tokPerSec: outputTokens > 0 ? outputTokens / (durationMs / 1000) : 0 };
 }
 
 export function addNotice(state: TranscriptState, tone: NoticeTone, text: string): TranscriptState {

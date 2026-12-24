@@ -23,12 +23,19 @@ export interface UserItem {
   images: TranscriptImage[];
 }
 
+export interface AnswerStats {
+  durationMs: number;
+  tokPerSec: number;
+}
+
 export interface AssistantItem {
   kind: 'assistant';
   key: string;
   blocks: Block[];
   streaming: boolean;
   error: string | null;
+  /** How the finished answer performed: wall time and average output speed. */
+  stats?: AnswerStats;
 }
 
 export interface ToolItem {
@@ -145,4 +152,10 @@ export interface TranscriptState {
   diagnostics: Diagnostics;
   streamKey: string | null;
   seq: number;
+  /** When the assistant message being streamed started (epoch ms). */
+  streamStartedAt: number | null;
+  /** Recent (time, output tokens) samples of the streaming answer. */
+  streamSamples: readonly { at: number; tokens: number }[];
+  /** Turn start time (epoch ms), kept across detach/reattach while the agent works. */
+  turnStartedAt: number | null;
 }

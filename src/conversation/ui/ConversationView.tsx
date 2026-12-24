@@ -19,6 +19,7 @@ import { activityOf } from '../activity';
 import { draftKey, type DraftStore } from '../drafts';
 import type { ConversationRelay } from '../relayPort';
 import { planProgress, selectPlan } from '../plan';
+import { liveTokPerSec } from '../transcript';
 import { selectSurfaces, SurfaceSends } from '../surfaces';
 import type { AnswerPayload } from '../types';
 import { ActivityLine, QueueRows, TINY } from './ActivityLine';
@@ -26,7 +27,7 @@ import { appDrafts } from './appDrafts';
 import { Composer, type ComposerInput } from './Composer';
 import type { ComposerDraft } from './composer/draft';
 import { Header, type ConversationState } from './Header';
-import { Expanded, ExpandedContext, ThoughtClock, ThoughtClockContext, TurnContext, useConversation, useDraftsLoaded, useLiveSession, usePromptQueue, useRelayState } from './hooks';
+import { Expanded, ExpandedContext, ThoughtClock, ThoughtClockContext, TurnContext, useConversation, useDraftsLoaded, useLiveSession, useNow, usePromptQueue, useRelayState } from './hooks';
 import type { PickedImage } from './images';
 import { QuestionDialog } from './QuestionDialog';
 import { ImageFetchContext, ImageFetches } from './RefImage';
@@ -130,7 +131,9 @@ export function ConversationView({ relay, sessionId, title, machineName, session
   }, [board, sends, surfaces]);
   useEffect(() => session.onSurfaceOutcome((outcome) => sends.outcome(outcome)), [session, sends]);
 
-  const turn = useMemo(() => ({ startedAt: agent.startedAt }), [agent.startedAt]);
+  const now = useNow(1000, working);
+  const rate = liveTokPerSec(transcript, now || Date.now());
+  const turn = useMemo(() => ({ startedAt: agent.startedAt, rate }), [agent.startedAt, rate]);
   const activity = useMemo(() => activityOf(transcript.items), [transcript.items]);
   const plan = useMemo(() => selectPlan(transcript.items), [transcript.items]);
   const planned = (plan?.length ?? 0) > 0;
@@ -236,6 +239,7 @@ export function ConversationView({ relay, sessionId, title, machineName, session
                       working={working}
                       stopping={queue.stopping}
                       startedAt={agent.startedAt}
+                      rate={rate}
                       phase={activity.phase}
                       tool={activity.tool}
                       queued={queue.rows.length}

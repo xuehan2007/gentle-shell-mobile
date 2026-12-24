@@ -16,6 +16,7 @@ import type { RelayMessage } from '../relay/protocol';
 import { whenLive, WRITE_LIVE_LIMIT_MS, type WriteCancel } from './liveWait';
 import type { ConversationRelay } from './relayPort';
 import { adjacentBefore, fetchCommand, fillChunk, initialChunk, olderFetch, parsePage, type Fetch, type Page } from './history';
+import { forgetTurnStart, rememberTurnStart, turnStartOf } from './turnClock';
 import { surfaceOutcome, type SurfaceOutcome } from './surfaces';
 import {
   addCommandOutput,
@@ -599,7 +600,7 @@ export class ConversationSession {
         if (this._view.status !== 'attaching' || this.haveSnapshot) return;
         this.haveSnapshot = true;
         this.snapshotted = true;
-        let transcript = loadSnapshot(message, { now: this.clock.now(), previous: this._view.transcript });
+        let transcript = loadSnapshot(message, { now: this.clock.now(), previous: this._view.transcript, since: turnStartOf(this.session) });
         if (this.dropped) {
           this.dropped = false;
           transcript = addNotice(transcript, 'warn', t('session.events.record_dropped'));
@@ -662,6 +663,9 @@ export class ConversationSession {
   }
 
   private setTranscript(transcript: TranscriptState): void {
+    const startedAt = transcript.agent.startedAt;
+    if (transcript.agent.working && startedAt != null) rememberTurnStart(this.session, startedAt);
+    else if (!transcript.agent.working) forgetTurnStart(this.session);
     if (transcript !== this._view.transcript) this.update({ transcript });
   }
 

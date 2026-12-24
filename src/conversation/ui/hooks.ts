@@ -142,7 +142,7 @@ export class ThoughtClock {
 
 export const ThoughtClockContext = createContext<ThoughtClock>(new ThoughtClock());
 
-export const TurnContext = createContext<{ startedAt: number | null }>({ startedAt: null });
+export const TurnContext = createContext<{ startedAt: number | null; rate?: number | null }>({ startedAt: null, rate: null });
 
 export const ThinkingContext = createContext(true);
 
