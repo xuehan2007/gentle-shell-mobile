@@ -605,6 +605,7 @@ export class ConversationSession {
           this.dropped = false;
           transcript = addNotice(transcript, 'warn', t('session.events.record_dropped'));
         }
+        if (transcript.agent.working && transcript.agent.startedAt != null) rememberTurnStart(this.session, transcript.agent.startedAt);
         this.update({ status: 'live', transcript });
         this.installHistory(message);
         return;
