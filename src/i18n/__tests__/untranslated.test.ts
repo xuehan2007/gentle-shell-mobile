@@ -64,6 +64,9 @@ const MACHINE_FACING = new Set<string>([
   // The formats a field takes, as the machine reads them.
   'HH:MM',
   'YYYY-MM-DD',
+  // The answer's speed unit, as the desktop writes it.
+  'tok/s',
+  '·  tok/s',
   // Subscription titles, the desktop's in every language.
   'ChatGPT · Codex',
   'OpenAI · ChatGPT',

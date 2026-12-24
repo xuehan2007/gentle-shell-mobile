@@ -39,7 +39,7 @@ export function AppRoot() {
     <SafeAreaProvider>
       <StatusBar style={statusBarStyle()} />
       {ready ? (
-        <FleetProvider fleet={ready.fleet}>
+        <FleetProvider fleet={ready.fleet} tunnel={ready.tunnel}>
           <TabsProvider store={ready.tabs}>
             <HtmlRendererProvider value={appHtmlRenderer}>
               <View style={{ flex: 1 }}>

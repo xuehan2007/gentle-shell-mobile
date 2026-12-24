@@ -2245,5 +2245,9 @@
   "workspace.tabs.one": "个标签页",
   "workspace.tabs.other": "个标签页",
   "workspace.tabs.search_placeholder": "搜索标签页",
-  "workspace.tabs.vertical": "垂直标签页"
+  "workspace.tabs.vertical": "垂直标签页",
+  "native.machines.tunnel_title": "隧道地址",
+  "native.machines.tunnel_description": "隧道运行时，粘贴电脑端「远程访问」页给出的链接。局域网连不上时，手机会自动改走隧道，功能相同。",
+  "native.machines.tunnel_invalid": "不是隧道链接：格式应为 https://host/<64 位十六进制>/",
+  "native.machines.tunnel_saved": "已保存"
 }

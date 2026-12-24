@@ -2245,5 +2245,9 @@
   "workspace.tabs.one": "pestaña",
   "workspace.tabs.other": "pestañas",
   "workspace.tabs.search_placeholder": "Buscar pestañas",
-  "workspace.tabs.vertical": "Pestañas verticales"
+  "workspace.tabs.vertical": "Pestañas verticales",
+  "native.machines.tunnel_title": "Dirección del túnel",
+  "native.machines.tunnel_description": "Pega el enlace de la página Acceso remoto del escritorio mientras el túnel está activo. Si no se alcanza la ruta local, el teléfono se conecta por el túnel con el mismo acceso.",
+  "native.machines.tunnel_invalid": "No es un enlace de túnel: debe verse como https://host/<64 dígitos hex>/",
+  "native.machines.tunnel_saved": "Guardado"
 }

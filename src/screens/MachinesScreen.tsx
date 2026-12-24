@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useT } from '../i18n';
+import { useTunnel } from '../state/FleetContext';
+import { parseTunnel } from '../relay/switching';
 import type { MachineView } from '../machines/fleet';
 import { useFleet, useFleetSnapshot } from '../state/FleetContext';
 import { colors, field, space, type } from '../theme';
@@ -67,10 +69,64 @@ export function MachinesScreen({ onScan }: { onScan?(): void } = {}) {
           })}
         </Section>
         <AddMachine onAdd={(name, address) => fleet.store.add({ name, address })} onScan={onScan} />
+        <TunnelCard />
       </FormScrollView>
       {sheet?.kind === 'rename' ? <RenameMachineSheet machine={sheet.view.machine} onClose={() => setSheet(null)} /> : null}
       {sheet?.kind === 'remove' ? <RemoveMachineSheet machine={sheet.view.machine} via={sheet.view.via} onClose={() => setSheet(null)} /> : null}
     </View>
+  );
+}
+
+function TunnelCard() {
+  useTheme();
+  const t = useT();
+  const tunnel = useTunnel();
+  const [link, setLink] = useState(tunnel?.get() ?? '');
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (!tunnel) return;
+    return tunnel.subscribe(() => setLink(tunnel.get()));
+  }, [tunnel]);
+  if (!tunnel) return null;
+  const save = async () => {
+    const value = link.trim();
+    if (value !== '' && !parseTunnel(value)) {
+      setError(t('native.machines.tunnel_invalid'));
+      return;
+    }
+    setError('');
+    await tunnel.set(value);
+    setSaved(true);
+    setTimeout(() => setSaved(false), 1500);
+  };
+  return (
+    <Section icon="globe" title={t('native.machines.tunnel_title')} description={t('native.machines.tunnel_description')}>
+      <TextInput
+        value={link}
+        onChangeText={(text) => {
+          setLink(text);
+          setError('');
+        }}
+        placeholder="https://tunnel.example.com/<prefix>/"
+        accessibilityLabel={t('native.machines.tunnel_title')}
+        autoCapitalize="none"
+        autoCorrect={false}
+        keyboardType="url"
+        onSubmitEditing={() => void save()}
+        style={[styles.input, styles.mono]}
+        placeholderTextColor={colors.faint}
+        selectionColor={colors.accent}
+      />
+      {error ? (
+        <Text accessibilityRole="alert" style={styles.error}>
+          {error}
+        </Text>
+      ) : null}
+      <View style={styles.actions}>
+        <Button kind="primary" label={saved ? t('native.machines.tunnel_saved') : t('files.viewer.save')} onPress={() => void save()} />
+      </View>
+    </Section>
   );
 }
 

@@ -2245,5 +2245,9 @@
   "workspace.tabs.one": "tab",
   "workspace.tabs.other": "tabs",
   "workspace.tabs.search_placeholder": "Search tabs",
-  "workspace.tabs.vertical": "Vertical tabs"
+  "workspace.tabs.vertical": "Vertical tabs",
+  "native.machines.tunnel_title": "Tunnel address",
+  "native.machines.tunnel_description": "Paste the link from the desktop's Remote access page while a tunnel runs. When the local route can't be reached, this phone connects through the tunnel instead, with the same access.",
+  "native.machines.tunnel_invalid": "That isn't a tunnel link: it should look like https://host/<64 hex digits>/",
+  "native.machines.tunnel_saved": "Saved"
 }

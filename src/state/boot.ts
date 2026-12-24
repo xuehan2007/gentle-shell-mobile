@@ -5,11 +5,14 @@ import { expoNotifier, type Notifier } from '../notifications/notifier';
 import { PhoneNotifications } from '../notifications/service';
 import { DEMO_MACHINES } from '../relay/demo';
 import { isDemoTransport } from '../relay/index';
+import { parseTunnel, withTunnel } from '../relay/switching';
 import type { RelayTransport } from '../relay/transport';
+import { loadTunnel, type TunnelStore } from '../machines/tunnel';
 import { TabStore } from './tabs';
 
 export interface Ready {
   fleet: Fleet;
+  tunnel: TunnelStore;
   /** The open session tabs, as last left. */
   tabs: TabStore;
   /** True on the demo relay (no native module in this build). */
@@ -27,10 +30,14 @@ export async function boot({ transport, storage, notifier }: { transport: RelayT
   const tabs = await TabStore.load(scoped);
   // Tabs of machines removed since stay closed.
   tabs.prune(store.machines.map((m) => m.id));
-  const fleet = new Fleet({ store, transport });
+  const tunnel = await loadTunnel(scoped);
+  const routed = demo
+    ? transport
+    : withTunnel(transport, { tunnel: () => parseTunnel(tunnel.get()) });
+  const fleet = new Fleet({ store, transport: routed });
   fleet.start();
   const notifications = new PhoneNotifications({ fleet, tabs, storage: scoped, notifier: notifier ?? expoNotifier() });
   setPhoneNotifications(notifications);
   void notifications.start();
-  return { fleet, tabs, demo, notifications };
+  return { fleet, tunnel, tabs, demo, notifications };
 }
