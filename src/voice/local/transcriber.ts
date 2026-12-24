@@ -123,8 +123,9 @@ export class Transcriber {
     let context: SpeechContext;
     try {
       context = await this.options.load(model);
-    } catch {
-      throw new ModelLoadError();
+    } catch (cause) {
+      console.warn('The voice model did not load', model.id, cause);
+      throw new ModelLoadError(undefined, { cause });
     }
     this.loaded = { id: model.id, context };
     return context;
