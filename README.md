@@ -1,5 +1,38 @@
 <a id="top"></a>
 
+<!-- BEGIN zh fork -->
+<p align="center">
+  <b>简体中文版（本仓库 xuehan2007/gentle-shell-mobile）</b><br>
+  上游：<a href="https://github.com/GalvareyPoco/gentle-shell-mobile">GalvareyPoco/gentle-shell-mobile</a> ·
+  <a href="https://github.com/xuehan2007/gentle-shell-mobile/releases">下载 APK</a>
+</p>
+
+### 简体中文版的改动
+
+- **界面汉化**：`src/i18n/locales/zh.json` 全量中文（与 en/es 键数一致，2151+ 键）。
+- **回答统计与实时速率**：输入栏上方显示 `用时 | X.X tok/s`（最近 3 秒采样窗口）；每条带正文的最终回答下方显示 `历时 · 平均 tok/s`；纯思考或工具调用不显示，避免噪音。
+- **计时不重置**：离开会话再回来，输入栏的用时接着走（`src/conversation/turnClock.ts` 记住回合开始时间，快照恢复时沿用）。
+- **自动切换线路**：局域网 / Tailnet 走原生直连；连不上或超时（6 秒）时自动改走 **Cloudflare Tunnel**，用的是同一套 relay 协议（服务端 `/<prefix>/ws` WebSocket 桥），功能与局域网一致。
+  - 在桌面端 **配置 › 远程访问** 打开 Cloudflare Tunnel，把显示的 `https://host/<64位前缀>/` 链接粘贴到手机 **设置 › 远程访问 › 隧道地址** 即可。
+- **Android APK**：推送 `v*` 标签时由 `.github/workflows/android-apk.yml` 自动构建并发布到本仓库的 Releases（arm64-v8a、x86_64）。
+
+### 从本仓库构建
+
+```bash
+git clone https://github.com/xuehan2007/gentle-shell-mobile.git
+cd gentle-shell-mobile
+pnpm install
+pnpm android            # 需要 Android SDK、NDK 27.1.12297006、JDK 17
+```
+
+或直接下载 Releases 里的 `app-release.apk` 安装。
+
+<details>
+<summary>上游 README 原文（英文）</summary>
+
+<!-- END zh fork -->
+
+
 <p align="center">
   <img src="docs/images/header.png" width="100%" alt="Gentle Shell Mobile. Your coding agents, in your pocket. A native iOS and Android app for the agents, terminals and files that Gentle Shell runs on your own machines.">
 </p>
@@ -353,3 +386,5 @@ and the themes' sources in `src/theme/themes/`.
 </a>
 
 <p align="right"><a href="#top">Back to top ↑</a></p>
+
+</details>
