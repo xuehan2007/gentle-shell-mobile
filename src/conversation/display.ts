@@ -18,6 +18,12 @@ export function formatDuration(ms: number): string {
   return `${Math.floor(ms / 60_000)}m${Math.floor((ms % 60_000) / 1000)}s`;
 }
 
+/** Local 24-hour HH:MM for a Unix-ms timestamp. */
+export function formatHhmm(ms: number): string {
+  const at = new Date(ms);
+  return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+}
+
 export function clock(ms: number): string {
   const secs = Math.max(0, Math.floor(ms / 1000));
   return secs < 60 ? `${secs}s` : `${Math.floor(secs / 60)}m ${secs % 60}s`;

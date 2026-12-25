@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useT } from '../../i18n';
 import { Markdown } from '../../markdown/Markdown';
 import { card, colors, withAlpha } from '../../theme';
-import { formatDuration } from '../display';
+import { formatDuration, formatHhmm } from '../display';
 import { Glyph } from '../../theme/Glyph';
 import { Appear } from '../../ui/motion';
 import type { AssistantItem, CommandOutputItem, CustomItem, Item, NoticeTone, ShellItem, ToolItem } from '../types';
@@ -89,7 +89,7 @@ function AssistantColumn({ item }: { item: AssistantItem }) {
       {item.streaming && !thinkingLive ? <WorkingIndicator label={t('session.view.working')} since={startedAt} /> : null}
       {item.error ? <NoticeCard tone="bad" text={item.error} /> : null}
       {item.stats && hasText(item) ? (
-        <Text style={styles.stats}>{`${formatDuration(item.stats.durationMs)} · ${item.stats.tokPerSec.toFixed(1)} tok/s`}</Text>
+        <Text style={styles.stats}>{`${item.stamp != null ? `${formatHhmm(item.stamp)} · ` : ''}${formatDuration(item.stats.durationMs)} · ${item.stats.tokPerSec.toFixed(1)} tok/s`}</Text>
       ) : null}
     </View>
   );
