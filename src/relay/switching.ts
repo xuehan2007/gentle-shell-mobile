@@ -33,7 +33,9 @@ export interface SwitchOptions {
   fallbackAfterMs?: number;
 }
 
-const FALLBACK_AFTER_MS = 6000;
+// A local dial that is not answering is given up on quickly: off the LAN
+// the native dial hangs, and the tunnel answers in a second or two.
+const FALLBACK_AFTER_MS = 2500;
 
 /**
  * `transport` (the native dial) with a tunnel fallback: a connection whose

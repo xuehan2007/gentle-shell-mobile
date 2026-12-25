@@ -12,6 +12,9 @@ export type SocketFactory = (url: string) => WebSocket;
 const WS_OPEN = 1;
 const WS_CLOSED = 3;
 
+/** Cloudflare drops an idle WebSocket; the relay's own `list` keeps it fed. */
+const KEEPALIVE_MS = 20_000;
+
 function isMessage(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
@@ -37,6 +40,7 @@ export function isTunnelBlank(text: string): boolean {
 export class WebSocketConnection implements RelayConnection {
   private readonly socket: WebSocket;
   private closed = false;
+  private keepalive: ReturnType<typeof setInterval> | null = null;
 
   constructor(url: string, listener: RelayListener, factory: SocketFactory = (u) => new WebSocket(u)) {
     const socket = factory(url);
@@ -80,10 +84,19 @@ export class WebSocketConnection implements RelayConnection {
       // `onclose` follows.
     };
     socket.onclose = () => {
+      this.clearKeepalive();
       if (this.closed) return;
       this.closed = true;
       listener.onClosed('the host closed the connection');
     };
+    this.keepalive = setInterval(() => {
+      if (connected) send({ type: 'list' });
+    }, KEEPALIVE_MS);
+  }
+
+  private clearKeepalive(): void {
+    if (this.keepalive !== null) clearInterval(this.keepalive);
+    this.keepalive = null;
   }
 
   send(message: Record<string, unknown>): void {
@@ -94,6 +107,7 @@ export class WebSocketConnection implements RelayConnection {
   }
 
   close(): void {
+    this.clearKeepalive();
     if (this.closed) return;
     this.closed = true;
     if (this.socket.readyState !== WS_CLOSED) this.socket.close();

@@ -60,7 +60,7 @@ function Tiles({ images }: { images: TranscriptImage[] }) {
 }
 
 const styles = themed(() => StyleSheet.create({
-  line: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'flex-end', gap: 6 },
+  line: { flexDirection: 'column', alignItems: 'flex-end', gap: 3 },
   sent: { color: colors.faint, fontSize: 10, fontFamily: 'monospace' },
   bubble: { maxWidth: '85%', minWidth: 0, gap: 8, paddingHorizontal: 16, paddingVertical: 10, borderRadius: radius.card, backgroundColor: colors.raised },
   toggle: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginTop: -4, paddingVertical: 2 },

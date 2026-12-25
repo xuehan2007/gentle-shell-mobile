@@ -164,4 +164,10 @@ export interface TranscriptState {
   turnStartedAt: number | null;
   /** Answer stats by the assistant message's timestamp, kept across a snapshot reload. */
   statsByStamp: Readonly<Record<string, AnswerStats>>;
+  /** Output tokens of the running turn, for its answer stats when it settles. */
+  turnOutput: number;
+  /** Milliseconds the running turn spent streaming, for its avg tok/s. */
+  turnStreamedMs: number;
+  /** When the running turn's current assistant message started streaming. */
+  turnMessageStartedAt: number | null;
 }

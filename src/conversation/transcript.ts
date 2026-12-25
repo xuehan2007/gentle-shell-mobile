@@ -142,6 +142,9 @@ export function emptyTranscript(): TranscriptState {
     streamSamples: [],
     turnStartedAt: null,
     statsByStamp: {},
+    turnOutput: 0,
+    turnStreamedMs: 0,
+    turnMessageStartedAt: null,
   };
 }
 
@@ -173,13 +176,19 @@ export function loadSnapshot(snapshot: Rec, options: { now: number; previous?: T
     questions.push(before ? { ...q, state: before.state, error: before.error } : q);
   }
 
+  // A turn already running when this snapshot arrives: when the phone saw it
+  // start, else the last message the user sent (the desktop times the turn
+  // from its agent_start, which follows that message).
+  let lastUserAt: number | null = null;
+  for (const message of messages) if (message.role === 'user') lastUserAt = num(message.timestamp) ?? lastUserAt;
+  const turnStart = previous.turnStartedAt ?? options.since ?? (lastUserAt != null ? Math.min(lastUserAt, options.now) : null) ?? options.now;
   return {
     loaded: true,
     items,
     questions,
     agent: {
       working: streaming,
-      startedAt: streaming ? (previous.agent.working && previous.agent.startedAt != null ? previous.agent.startedAt : (options.since ?? options.now)) : null,
+      startedAt: streaming ? (previous.agent.working && previous.agent.startedAt != null ? previous.agent.startedAt : turnStart) : null,
       model: modelOf(state.model),
       thinkingLevel: present(state.thinkingLevel) ? state.thinkingLevel : null,
       queue: queueOnSnapshot(previous.agent.queue, streaming),
@@ -190,8 +199,11 @@ export function loadSnapshot(snapshot: Rec, options: { now: number; previous?: T
     seq,
     streamStartedAt: null,
     streamSamples: [],
-    turnStartedAt: streaming ? (previous.turnStartedAt ?? options.since ?? options.now) : null,
+    turnStartedAt: streaming ? turnStart : null,
     statsByStamp: previous.statsByStamp,
+    turnOutput: streaming ? previous.turnOutput : 0,
+    turnStreamedMs: streaming ? previous.turnStreamedMs : 0,
+    turnMessageStartedAt: streaming ? previous.turnMessageStartedAt : null,
   };
 }
 
@@ -455,23 +467,46 @@ export function applyRecord(state: TranscriptState, record: unknown, now: number
   let streamSamples = state.streamSamples;
   let turnStartedAt = state.turnStartedAt;
   let statsByStamp = state.statsByStamp;
+  let turnOutput = state.turnOutput;
+  let turnStreamedMs = state.turnStreamedMs;
+  let turnMessageStartedAt = state.turnMessageStartedAt;
 
   switch (r.type) {
     case 'agent_start':
       agent = { ...agent, working: true, startedAt: agent.startedAt ?? now };
       turnStartedAt = state.turnStartedAt ?? now;
+      turnOutput = 0;
+      turnStreamedMs = 0;
+      turnMessageStartedAt = null;
       break;
     case 'agent_end':
       // The desktop keeps running until agent_settled: retries and compaction may still follow.
       break;
-    case 'agent_settled':
+    case 'agent_settled': {
       d.closeStream();
       d.settleTools();
+      // The whole turn's wall time and average output speed go on its last
+      // assistant message, as the desktop does.
+      if (turnStartedAt != null) {
+        const durationMs = now - turnStartedAt;
+        const ix = d.indexOf((item) => item.kind === 'assistant');
+        const item = d.items[ix];
+        if (item?.kind === 'assistant' && durationMs >= 50) {
+          const secs = turnStreamedMs >= 50 ? turnStreamedMs / 1000 : durationMs / 1000;
+          const stats: AnswerStats = { durationMs, tokPerSec: secs > 0 ? turnOutput / secs : 0 };
+          d.replace(ix, { ...item, stats });
+          if (item.stamp != null) statsByStamp = { ...statsByStamp, [String(item.stamp)]: stats };
+        }
+      }
       agent = { ...agent, working: false, startedAt: null, queue: queueOn(agent.queue, r) };
       turnStartedAt = null;
       streamStartedAt = null;
       streamSamples = [];
+      turnOutput = 0;
+      turnStreamedMs = 0;
+      turnMessageStartedAt = null;
       break;
+    }
     case 'message_start': {
       const m = rec(r.message);
       if (m.role === 'user') {
@@ -484,6 +519,7 @@ export function applyRecord(state: TranscriptState, record: unknown, now: number
         d.streamKey = key;
         streamStartedAt = now;
         streamSamples = [];
+        turnMessageStartedAt = now;
       }
       break;
     }
@@ -512,7 +548,6 @@ export function applyRecord(state: TranscriptState, record: unknown, now: number
         if (item?.kind !== 'assistant') break;
         const blocks = blocksOf(m.content);
         const usage = usageOf(m.usage);
-        const stats = answerStats(streamStartedAt, now, usage?.output ?? 0);
         const stamp = num(m.timestamp);
         d.replace(ix, {
           ...item,
@@ -520,9 +555,14 @@ export function applyRecord(state: TranscriptState, record: unknown, now: number
           streaming: false,
           error: assistantError(m),
           ...(stamp != null ? { stamp } : {}),
-          ...(stats ? { stats } : {}),
         });
-        if (stats && stamp != null) statsByStamp = { ...statsByStamp, [String(stamp)]: stats };
+        // The turn's stats cover every assistant message in it; they are
+        // written when the turn settles, like the desktop's.
+        if (turnStartedAt != null) {
+          turnOutput += usage?.output ?? 0;
+          if (turnMessageStartedAt != null) turnStreamedMs += Math.max(0, now - turnMessageStartedAt);
+          turnMessageStartedAt = null;
+        }
         d.streamKey = null;
         lastUsage = usage ?? lastUsage;
         streamStartedAt = null;
@@ -614,7 +654,7 @@ export function applyRecord(state: TranscriptState, record: unknown, now: number
     }
   }
 
-  return { ...state, items: d.items, seq: d.seq, streamKey: d.streamKey, agent, questions, diagnostics, lastUsage, streamStartedAt, streamSamples, turnStartedAt, statsByStamp };
+  return { ...state, items: d.items, seq: d.seq, streamKey: d.streamKey, agent, questions, diagnostics, lastUsage, streamStartedAt, streamSamples, turnStartedAt, statsByStamp, turnOutput, turnStreamedMs, turnMessageStartedAt };
 }
 
 const SAMPLE_WINDOW_MS = 3000;
@@ -657,14 +697,6 @@ export function liveTokPerSec(state: TranscriptState, now: number): number | nul
   const tokens = last.tokens - base.tokens;
   if (tokens <= 0) return null;
   return tokens / secs;
-}
-
-/** How a finished answer performed; null when too short to say. */
-function answerStats(startedAt: number | null, endedAt: number, outputTokens: number): AnswerStats | null {
-  if (startedAt == null) return null;
-  const durationMs = endedAt - startedAt;
-  if (durationMs < 50) return null;
-  return { durationMs, tokPerSec: outputTokens > 0 ? outputTokens / (durationMs / 1000) : 0 };
 }
 
 export function addNotice(state: TranscriptState, tone: NoticeTone, text: string): TranscriptState {

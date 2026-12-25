@@ -34,7 +34,10 @@ describe('send time and answer stats across a reload', () => {
       },
       T0 + 1000,
     );
-    expect(t.items[0]).toMatchObject({ kind: 'assistant', stats: { durationMs: 1000 } });
+    // The whole turn's stats are written when the turn settles, as the desktop does.
+    t = applyRecord(t, { type: 'agent_settled' }, T0 + 1200);
+    expect(t.items[0]).toMatchObject({ kind: 'assistant', stats: { durationMs: 1200 } });
+    expect((t.items[0] as { stats: { tokPerSec: number } }).stats.tokPerSec).toBeGreaterThan(0);
     const stamp = (t.items[0] as { stamp?: number }).stamp;
     expect(stamp).toBe(T0 + 1000);
 
@@ -47,6 +50,18 @@ describe('send time and answer stats across a reload', () => {
       }),
       { now: T0 + 5000, previous: t },
     );
-    expect(reloaded.items[0]).toMatchObject({ kind: 'assistant', stats: { durationMs: 1000 } });
+    expect(reloaded.items[0]).toMatchObject({ kind: 'assistant', stats: { durationMs: 1200 } });
+  });
+
+  it('times a turn already running from the last message the user sent', () => {
+    const t = loadSnapshot(
+      snapshot({
+        messages: [{ role: 'user', content: 'go', timestamp: T0 }],
+        state: { isStreaming: true },
+      }),
+      { now: T0 + 40_000 },
+    );
+    expect(t.agent.startedAt).toBe(T0);
+    expect(t.turnStartedAt).toBe(T0);
   });
 });
