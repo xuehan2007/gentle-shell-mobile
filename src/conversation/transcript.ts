@@ -82,11 +82,13 @@ export function isAgentWake(text: string): boolean {
   return rest === '' || WAKE_NONCE.test(rest);
 }
 
-function userOf(message: Rec): { text: string; images: TranscriptImage[] } | null {
+function userOf(message: Rec): { text: string; images: TranscriptImage[]; sentAt?: number } | null {
   const content = message.content;
   const text = typeof content === 'string' ? content : Array.isArray(content) ? textOf(content) : '';
   const images = imagesOf(content);
-  return images.length === 0 && isAgentWake(text) ? null : { text, images };
+  if (images.length === 0 && isAgentWake(text)) return null;
+  const sentAt = num(message.timestamp);
+  return sentAt != null ? { text, images, sentAt } : { text, images };
 }
 
 function usageOf(value: unknown): Usage | null {
@@ -139,6 +141,7 @@ export function emptyTranscript(): TranscriptState {
     streamStartedAt: null,
     streamSamples: [],
     turnStartedAt: null,
+    statsByStamp: {},
   };
 }
 
@@ -150,6 +153,11 @@ export function loadSnapshot(snapshot: Rec, options: { now: number; previous?: T
   const page = rec(snapshot.historyPage);
   const paged = snapshot.historyPage != null && typeof snapshot.historyPage === 'object';
   const items = loadWindow(messages, paged, paged ? (num(page.start) ?? 0) : null, streaming);
+  for (const item of items) {
+    if (item.kind !== 'assistant' || item.stamp == null) continue;
+    const stats = previous.statsByStamp[String(item.stamp)];
+    if (stats) (item as { stats?: AnswerStats }).stats = stats;
+  }
   let seq = items.length;
 
   const omitted = num(snapshot.omittedMessages) ?? 0;
@@ -183,6 +191,7 @@ export function loadSnapshot(snapshot: Rec, options: { now: number; previous?: T
     streamStartedAt: null,
     streamSamples: [],
     turnStartedAt: streaming ? (previous.turnStartedAt ?? options.since ?? options.now) : null,
+    statsByStamp: previous.statsByStamp,
   };
 }
 
@@ -251,7 +260,15 @@ export function windowOf(
         break;
       }
       case 'assistant': {
-        items.push({ kind: 'assistant', key: key('assistant'), blocks: blocksOf(m.content), streaming: false, error: assistantError(m) });
+        const stamp = num(m.timestamp);
+        items.push({
+          kind: 'assistant',
+          key: key('assistant'),
+          blocks: blocksOf(m.content),
+          streaming: false,
+          error: assistantError(m),
+          ...(stamp != null ? { stamp } : {}),
+        });
         for (const [b, raw] of (Array.isArray(m.content) ? m.content : []).entries()) {
           const block = rec(raw);
           if (block.type !== 'toolCall') continue;
@@ -437,6 +454,7 @@ export function applyRecord(state: TranscriptState, record: unknown, now: number
   let streamStartedAt = state.streamStartedAt;
   let streamSamples = state.streamSamples;
   let turnStartedAt = state.turnStartedAt;
+  let statsByStamp = state.statsByStamp;
 
   switch (r.type) {
     case 'agent_start':
@@ -495,7 +513,16 @@ export function applyRecord(state: TranscriptState, record: unknown, now: number
         const blocks = blocksOf(m.content);
         const usage = usageOf(m.usage);
         const stats = answerStats(streamStartedAt, now, usage?.output ?? 0);
-        d.replace(ix, { ...item, blocks, streaming: false, error: assistantError(m), ...(stats ? { stats } : {}) });
+        const stamp = num(m.timestamp);
+        d.replace(ix, {
+          ...item,
+          blocks,
+          streaming: false,
+          error: assistantError(m),
+          ...(stamp != null ? { stamp } : {}),
+          ...(stats ? { stats } : {}),
+        });
+        if (stats && stamp != null) statsByStamp = { ...statsByStamp, [String(stamp)]: stats };
         d.streamKey = null;
         lastUsage = usage ?? lastUsage;
         streamStartedAt = null;
@@ -587,7 +614,7 @@ export function applyRecord(state: TranscriptState, record: unknown, now: number
     }
   }
 
-  return { ...state, items: d.items, seq: d.seq, streamKey: d.streamKey, agent, questions, diagnostics, lastUsage, streamStartedAt, streamSamples, turnStartedAt };
+  return { ...state, items: d.items, seq: d.seq, streamKey: d.streamKey, agent, questions, diagnostics, lastUsage, streamStartedAt, streamSamples, turnStartedAt, statsByStamp };
 }
 
 const SAMPLE_WINDOW_MS = 3000;

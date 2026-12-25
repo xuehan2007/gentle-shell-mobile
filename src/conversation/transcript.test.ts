@@ -44,7 +44,7 @@ describe('snapshot', () => {
     const t = load();
     expect(t.loaded).toBe(true);
     expect(kinds(t)).toEqual(['user', 'assistant', 'tool', 'assistant', 'shell', 'custom']);
-    expect(t.items[0]).toEqual({ kind: 'user', key: expect.any(String), text: 'List the files', images: [{ mimeType: 'image/png', data: PNG.data }] });
+    expect(t.items[0]).toEqual({ kind: 'user', key: expect.any(String), text: 'List the files', images: [{ mimeType: 'image/png', data: PNG.data }], sentAt: expect.any(Number) });
     expect(t.items[1]).toMatchObject({
       kind: 'assistant',
       streaming: false,
@@ -410,7 +410,7 @@ describe('tools', () => {
 describe('user messages', () => {
   it('echoes a sent prompt when its message_start arrives, with its images', () => {
     const t = apply(empty(), [{ type: 'message_start', message: userMessage('Fix the build', [PNG]) }]);
-    expect(t.items).toEqual([{ kind: 'user', key: expect.any(String), text: 'Fix the build', images: [{ mimeType: 'image/png', data: PNG.data }] }]);
+    expect(t.items).toEqual([{ kind: 'user', key: expect.any(String), text: 'Fix the build', images: [{ mimeType: 'image/png', data: PNG.data }], sentAt: expect.any(Number) }]);
   });
 
   it('accepts string content', () => {

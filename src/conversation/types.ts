@@ -21,6 +21,8 @@ export interface UserItem {
   key: string;
   text: string;
   images: TranscriptImage[];
+  /** When the message was sent (Unix ms), when the host recorded it. */
+  sentAt?: number;
 }
 
 export interface AnswerStats {
@@ -36,6 +38,8 @@ export interface AssistantItem {
   error: string | null;
   /** How the finished answer performed: wall time and average output speed. */
   stats?: AnswerStats;
+  /** The assistant message's own timestamp (Unix ms), to find its stats after a reload. */
+  stamp?: number;
 }
 
 export interface ToolItem {
@@ -158,4 +162,6 @@ export interface TranscriptState {
   streamSamples: readonly { at: number; tokens: number }[];
   /** Turn start time (epoch ms), kept across detach/reattach while the agent works. */
   turnStartedAt: number | null;
+  /** Answer stats by the assistant message's timestamp, kept across a snapshot reload. */
+  statsByStamp: Readonly<Record<string, AnswerStats>>;
 }

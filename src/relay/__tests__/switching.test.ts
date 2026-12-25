@@ -1,5 +1,3 @@
-import { describe, expect, it } from '@jest/globals';
-
 import { parseTunnel, withTunnel } from '../switching';
 import type { RelayConnection, RelayListener, RelayTransport } from '../transport';
 

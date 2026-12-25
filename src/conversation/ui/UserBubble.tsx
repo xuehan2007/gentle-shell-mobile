@@ -31,8 +31,17 @@ export function UserBubble({ item }: { item: UserItem }) {
           </Pressable>
         ) : null}
       </View>
+      {item.sentAt != null ? <Text style={styles.sent}>{hhmm(item.sentAt)}</Text> : null}
     </View>
   );
+}
+
+/** HH:MM in the phone's own time for a Unix-ms timestamp. */
+function hhmm(ms: number): string {
+  const d = new Date(ms);
+  const h = String(d.getHours()).padStart(2, '0');
+  const m = String(d.getMinutes()).padStart(2, '0');
+  return `${h}:${m}`;
 }
 
 function Tiles({ images }: { images: TranscriptImage[] }) {
@@ -51,7 +60,8 @@ function Tiles({ images }: { images: TranscriptImage[] }) {
 }
 
 const styles = themed(() => StyleSheet.create({
-  line: { flexDirection: 'row', justifyContent: 'flex-end' },
+  line: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'flex-end', gap: 6 },
+  sent: { color: colors.faint, fontSize: 10, fontFamily: 'monospace' },
   bubble: { maxWidth: '85%', minWidth: 0, gap: 8, paddingHorizontal: 16, paddingVertical: 10, borderRadius: radius.card, backgroundColor: colors.raised },
   toggle: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginTop: -4, paddingVertical: 2 },
   toggleText: { color: colors.muted, fontSize: 11 },
