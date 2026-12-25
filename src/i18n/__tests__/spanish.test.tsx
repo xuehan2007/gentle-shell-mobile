@@ -159,7 +159,7 @@ describe('the language setting', () => {
     );
     await pump();
     // The interface language comes first; the dictation language (Voice) follows with its own choices.
-    expect(screen.getAllByRole('radio').map((r) => r.props.accessibilityLabel)).toEqual(['System', 'English', 'Español', 'Same as the app', 'English', 'Español']);
+    expect(screen.getAllByRole('radio').map((r) => r.props.accessibilityLabel)).toEqual(['System', 'English', 'Español', '简体中文', 'Same as the app', 'English', 'Español', '简体中文']);
     expect(screen.getByRole('radio', { name: 'System' }).props.accessibilityState.selected).toBe(true);
     expect(screen.getByText('Interface language')).toBeTruthy();
     expect(screen.getByText('Where agents run')).toBeTruthy();

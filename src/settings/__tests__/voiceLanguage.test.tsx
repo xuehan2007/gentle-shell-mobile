@@ -24,7 +24,7 @@ describe('the dictation language', () => {
   it('offers the app’s language (chosen by default), English and Spanish, and says who uses it', async () => {
     await mount();
     expect(screen.getByLabelText('Dictation language')).toBeTruthy();
-    expect(languages()).toEqual(['Same as the app', 'English', 'Español']);
+    expect(languages()).toEqual(['Same as the app', 'English', 'Español', '简体中文']);
     expect(screen.getByLabelText('Same as the app').props.accessibilityState).toMatchObject({ selected: true });
     expect(screen.getByText(/Whisper models use it as a hint; Parakeet detects the language by itself/)).toBeTruthy();
   });
@@ -45,7 +45,7 @@ describe('the dictation language', () => {
     await storage.setItem(VOICE_SETTINGS_KEY, JSON.stringify({ networkFallback: true, language: 'fr' }));
     await mount();
     expect(settings.get()).toEqual({ language: 'fr' });
-    expect(languages()).toEqual(['Same as the app', 'English', 'Español', 'French']);
+    expect(languages()).toEqual(['Same as the app', 'English', 'Español', '简体中文', 'French']);
     expect(screen.getByLabelText('French').props.accessibilityState).toMatchObject({ selected: true });
   });
 

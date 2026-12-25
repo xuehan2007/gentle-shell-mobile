@@ -9,6 +9,7 @@ export const DEFAULT_LANGUAGE: Language = 'en';
 export const LANGUAGES: readonly { code: Language; name: string }[] = [
   { code: 'en', name: 'English' },
   { code: 'es', name: 'Español' },
+  { code: 'zh', name: '简体中文' },
 ];
 
 export function normalizeLanguage(value: string | null | undefined): Language {
