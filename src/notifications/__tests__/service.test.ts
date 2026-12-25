@@ -155,6 +155,25 @@ describe('what is shown', () => {
     return t;
   }
 
+  it('persists each local event switch across restarts without muting other events', async () => {
+    const t = await on();
+    await t.service.setEvent('finished', false);
+    t.set('idle', 'error');
+    expect(t.notifier.presented.map((n) => n.id)).toEqual(['m1/b']);
+    const stored = (await t.storage.getItem(NOTIFICATIONS_KEY))!;
+    t.service.stop();
+    const next = await on({ stored });
+    next.set('idle', 'waiting');
+    expect(next.notifier.presented.map((n) => n.id)).toEqual(['m1/b']);
+    await next.service.setEvent('finished', true);
+    await next.service.setEvent('failed', false);
+    await next.service.setEvent('needs-you', false);
+    next.set('working', 'error');
+    next.set('idle', 'waiting');
+    expect(next.notifier.presented.map((n) => n.id)).toEqual(['m1/b', 'm1/a']);
+    next.service.stop();
+  });
+
   it('shows each change once, however often the machines are told again', async () => {
     const t = await on();
     t.set('idle');

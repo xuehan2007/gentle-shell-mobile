@@ -13,12 +13,15 @@ export interface TunnelLink {
   prefix: string;
 }
 
-const TUNNEL = /^(?:https?:\/\/)?([^/?#\s]+)\/([0-9a-fA-F]{64})(?:\/)?$/;
+const TUNNEL = /^(?:https:\/\/)?([a-z0-9.-]+|\[::1\])(?::(\d{1,5}))?\/([a-f0-9]{64})\/?$/i;
 
 export function parseTunnel(text: string): TunnelLink | null {
   const match = TUNNEL.exec(text.trim());
   if (!match) return null;
-  return { host: match[1], prefix: match[2] };
+  const [, domain, port, prefix] = match;
+  if (domain !== '[::1]' && (domain.length > 253 || domain.split('.').some((label) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label)))) return null;
+  if (port && (+port < 1 || +port > 65535)) return null;
+  return { host: domain.toLowerCase() + (port ? ':' + port : ''), prefix };
 }
 
 export interface SwitchOptions {

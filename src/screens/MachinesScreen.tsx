@@ -69,7 +69,7 @@ export function MachinesScreen({ onScan }: { onScan?(): void } = {}) {
           })}
         </Section>
         <AddMachine onAdd={(name, address) => fleet.store.add({ name, address })} onScan={onScan} />
-        <TunnelCard />
+        <TunnelCard onScan={onScan} />
       </FormScrollView>
       {sheet?.kind === 'rename' ? <RenameMachineSheet machine={sheet.view.machine} onClose={() => setSheet(null)} /> : null}
       {sheet?.kind === 'remove' ? <RemoveMachineSheet machine={sheet.view.machine} via={sheet.view.via} onClose={() => setSheet(null)} /> : null}
@@ -77,7 +77,7 @@ export function MachinesScreen({ onScan }: { onScan?(): void } = {}) {
   );
 }
 
-function TunnelCard() {
+function TunnelCard({ onScan }: { onScan?(): void }) {
   useTheme();
   const t = useT();
   const tunnel = useTunnel();
@@ -86,25 +86,33 @@ function TunnelCard() {
   const [error, setError] = useState('');
   useEffect(() => {
     if (!tunnel) return;
-    return tunnel.subscribe(() => setLink(tunnel.get()));
+    return tunnel.subscribe(() => { setLink(tunnel.get()); setError(''); });
   }, [tunnel]);
   if (!tunnel) return null;
   const save = async () => {
     const value = link.trim();
-    if (value !== '' && !parseTunnel(value)) {
-      setError(t('native.machines.tunnel_invalid'));
+    const parsed = parseTunnel(value);
+    if (value && !parsed) {
+      setError(t(/\s/.test(value) ? 'native.machines.spaces' : /^(?:https:\/\/)?[\w.-]+\/?$/i.test(value) ? 'native.machines.prefix' : 'native.machines.tunnel_invalid'));
       return;
     }
     setError('');
-    await tunnel.set(value);
+    try {
+      await tunnel.set(parsed ? 'https://' + parsed.host + '/' + parsed.prefix + '/' : '');
+    } catch {
+      setError(t('native.machines.save_failed'));
+      return;
+    }
     setSaved(true);
     setTimeout(() => setSaved(false), 1500);
   };
   return (
     <Section icon="globe" title={t('native.machines.tunnel_title')} description={t('native.machines.tunnel_description')}>
       <TextInput
+        secureTextEntry
         value={link}
         onChangeText={(text) => {
+          setSaved(false);
           setLink(text);
           setError('');
         }}
@@ -124,6 +132,7 @@ function TunnelCard() {
         </Text>
       ) : null}
       <View style={styles.actions}>
+        {onScan ? <Button kind="secondary" icon="scan-qr-code" label={t('native.machines.scan_tunnel')} onPress={onScan} /> : null}
         <Button kind="primary" label={saved ? t('native.machines.tunnel_saved') : t('files.viewer.save')} onPress={() => void save()} />
       </View>
     </Section>

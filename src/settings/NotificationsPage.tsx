@@ -46,6 +46,15 @@ function PhoneSection() {
       <Setting label={t('native.notify.phone.switch')} hint={t('native.notify.phone.hint')}>
         <Switch label={t('native.notify.phone.switch')} value={state.enabled} pending={state.busy} disabled={!service} onChange={(on) => void service?.setEnabled(on)} />
       </Setting>
+      {state.enabled && ([
+        ['needs-you', t('settings.notifications.alert_needs_you')],
+        ['failed', t('native.notify.failed')],
+        ['finished', t('native.notify.finished')],
+      ] as const).map(([event, label]) => (
+        <Setting key={event} label={label}>
+          <Switch label={label} value={!state.muted?.includes(event)} onChange={(on) => void service?.setEvent(event, on)} />
+        </Setting>
+      ))}
       {state.denied && !state.enabled ? <Note tone="warning">{t('native.notify.phone.denied')}</Note> : null}
       {state.error ? <Note tone="danger">{t('native.notify.phone.unavailable', { error: state.error })}</Note> : null}
     </Section>

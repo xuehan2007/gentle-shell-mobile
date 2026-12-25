@@ -6,11 +6,12 @@ import type { TabsState } from '../state/tabs';
 import { keepPendingAnswer } from './answers';
 import type { Notifier, TapTarget } from './notifier';
 import { changeState, dedupeKey } from './push/route';
-import { changes, notificationOf, statesOf, type States } from './transitions';
+import { changes, notificationOf, statesOf, type Change, type States } from './transitions';
 
 export const NOTIFICATIONS_KEY = 'gentle-shell-mobile/notifications/v1';
 
 export interface NotificationsState {
+  muted?: readonly Change[];
   enabled: boolean;
   denied: boolean;
   busy: boolean;
@@ -145,6 +146,7 @@ export class PhoneNotifications {
     if (!this.current.enabled) return;
     const shown = this.foreground() ? this.options.tabs.snapshot().active : null;
     for (const { key, seen, change } of found) {
+      if (this.current.muted?.includes(change)) continue;
       const once = dedupeKey(seen.sessionId, changeState(change));
       if (this.ledger?.seen(once)) continue;
       this.ledger?.mark(once);
@@ -156,14 +158,30 @@ export class PhoneNotifications {
   private async readKept(): Promise<boolean> {
     try {
       const raw = await this.options.storage.getItem(NOTIFICATIONS_KEY);
-      return !!raw && (JSON.parse(raw) as { enabled?: unknown }).enabled === true;
+      if (!raw) return false;
+      const value = JSON.parse(raw);
+      if (Array.isArray(value?.muted)) {
+        const events: Change[] = ['needs-you', 'failed', 'finished'];
+        this.set({ muted: events.filter((event) => value.muted.includes(event)) });
+      }
+      return value?.enabled === true;
     } catch {
       return false;
     }
   }
 
+  async setEvent(change: Change, on: boolean): Promise<void> {
+    const muted = new Set(this.current.muted);
+    if (on) muted.delete(change);
+    else muted.add(change);
+    this.set({ muted: [...muted] });
+    await this.keep(this.current.enabled);
+  }
+
   private async keep(enabled: boolean): Promise<void> {
-    await this.options.storage.setItem(NOTIFICATIONS_KEY, JSON.stringify({ enabled })).catch(() => undefined);
+    const muted = this.current.muted;
+    const value = muted?.length ? { enabled, muted } : { enabled };
+    await this.options.storage.setItem(NOTIFICATIONS_KEY, JSON.stringify(value)).catch(() => undefined);
   }
 
   private set(part: Partial<NotificationsState>): void {

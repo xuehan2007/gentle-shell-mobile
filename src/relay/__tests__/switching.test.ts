@@ -67,6 +67,10 @@ describe('tunnel links', () => {
     expect(parseTunnel('https://tunnel.example.com/')).toBeNull();
     expect(parseTunnel('https://tunnel.example.com/' + 'a'.repeat(63) + '/')).toBeNull();
     expect(parseTunnel('not a link')).toBeNull();
+    for (const host of ['a. example', 'foo@bar', 'a..b', 'foo:65536', 'abc#bar']) {
+      expect(parseTunnel('https://' + host + '/' + prefix)).toBeNull();
+    }
+    expect(parseTunnel('http://public.example/' + prefix)).toBeNull();
   });
 });
 

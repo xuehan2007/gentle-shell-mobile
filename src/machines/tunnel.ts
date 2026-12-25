@@ -19,8 +19,9 @@ export async function loadTunnel(storage: KeyValueStorage): Promise<TunnelStore>
   return {
     get: () => link,
     async set(next: string) {
-      link = next.trim();
-      await storage.setItem(TUNNEL_STORAGE_KEY, link);
+      const value = next.trim();
+      await storage.setItem(TUNNEL_STORAGE_KEY, value);
+      link = value;
       for (const listener of [...listeners]) listener();
     },
     subscribe(listener: () => void) {

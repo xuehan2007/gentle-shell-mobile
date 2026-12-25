@@ -36,6 +36,7 @@ import { GentleAiSection } from '../settings/GentleAiSection';
 import { GentleShellSection } from '../settings/GentleShellSection';
 import { MachineDesktop } from '../settings/MachineDesktop';
 import { NotificationsPage } from '../settings/NotificationsPage';
+import { AppUpdateSection } from '../settings/AppUpdateSection';
 import { UpdatesSection } from '../settings/UpdatesSection';
 import { VoiceModelsPage } from '../settings/VoiceModelsPage';
 import { VoiceSection } from '../settings/VoiceSection';
@@ -214,6 +215,7 @@ function UpdatesPage() {
   const fleet = useFleet();
   return (
     <ScrollView style={common.screen} contentContainerStyle={styles.page}>
+      {Platform.OS === 'android' ? <AppUpdateSection /> : null}
       <MachineDesktop>{(link, m) => <UpdatesSection link={link} machine={m.machine.name} machineId={m.machine.id} host={fleet.client(m.machine.id) ?? null} />}</MachineDesktop>
     </ScrollView>
   );

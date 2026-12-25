@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { Linking } from 'react-native';
 
+import { MemoryStorage } from '../../machines/store';
+import { loadTunnel } from '../../machines/tunnel';
 import { FleetProvider } from '../../state/FleetContext';
 import { SettingsPageScreen } from '../../screens/SettingsScreen';
 import { marksFleet, mountShell } from '../../shell/testShell';
@@ -47,6 +49,21 @@ async function scan(data: string) {
 }
 
 describe('opening the scanner', () => {
+  it('keeps the secret out of the confirmation and saves only after consent', async () => {
+    const env = await marksFleet();
+    stop = env.stop;
+    const tunnel = await loadTunnel(new MemoryStorage());
+    const close = jest.fn();
+    const link = 'https://example.org/' + 'a'.repeat(64) + '/';
+    await render(<FleetProvider fleet={env.fleet} tunnel={tunnel}><AddMachineScanner onClose={close} /></FleetProvider>);
+    await scan(link);
+    expect(screen.getByText('example.org')).toBeTruthy();
+    expect(screen.queryByText(/a{64}/)).toBeNull();
+    expect(tunnel.get()).toBe('');
+    await fireEvent.press(screen.getByText('Save'));
+    expect(tunnel.get()).toBe(link);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
   it('Remote access has "Scan a QR code" next to Add, and it opens the scanner', async () => {
     const env = await marksFleet();
     stop = env.stop;

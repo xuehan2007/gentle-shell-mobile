@@ -10,10 +10,12 @@ import { defaultDeviceName, describePairingFailure } from '../relay/pairing';
 import { PairingStartError } from '../relay/transport';
 import { field, island, palette, radius, space, touch, type, withAlpha } from '../theme';
 import { useKeyboardLift } from '../ui/keyboard';
+import { parseTunnel } from '../relay/switching';
 import { parseMachineLink, type MachineLink } from './links';
 import { themed, useTheme } from '../theme/store';
 
 export interface ScanMachineScreenProps {
+  onTunnel?(link: string): Promise<void>;
   onFound(address: Address): void;
   onClose(): void;
   error?: string | null;
@@ -24,6 +26,7 @@ const SAME_CODE_MS = 2500;
 
 type Shown =
   | { kind: 'none' }
+  | { kind: 'tunnel'; host: string; url: string }
   | { kind: 'confirm'; link: Extract<MachineLink, { kind: 'tailnet' }> }
   | { kind: 'pairing'; host: string; name: string }
   | { kind: 'pairingWait'; host: string; code: string | null }
@@ -31,7 +34,7 @@ type Shown =
   | { kind: 'badPairing' }
   | { kind: 'unknown'; preview: string | null };
 
-export function ScanMachineScreen({ onFound, onClose, error, onPair }: ScanMachineScreenProps) {
+export function ScanMachineScreen({ onFound, onClose, error, onPair, onTunnel }: ScanMachineScreenProps) {
   useTheme();
   const t = useT();
   const insets = useContext(SafeAreaInsetsContext);
@@ -71,7 +74,7 @@ export function ScanMachineScreen({ onFound, onClose, error, onPair }: ScanMachi
   }, []);
 
   const blocking =
-    shown.kind === 'confirm' || shown.kind === 'pairing' || shown.kind === 'pairingWait' || shown.kind === 'pairingFailed' || shown.kind === 'badPairing';
+    shown.kind === 'tunnel' || shown.kind === 'confirm' || shown.kind === 'pairing' || shown.kind === 'pairingWait' || shown.kind === 'pairingFailed' || shown.kind === 'badPairing';
 
   const resume = useCallback(() => {
     pairLink.current = null;
@@ -93,6 +96,12 @@ export function ScanMachineScreen({ onFound, onClose, error, onPair }: ScanMachi
   }, [blocking, resume]);
 
   const take = useCallback((text: string): boolean => {
+    const tunnel = parseTunnel(text);
+    if (tunnel) {
+      paused.current = true;
+      setShown({ kind: 'tunnel', host: tunnel.host, url: 'https://' + tunnel.host + '/' + tunnel.prefix + '/' });
+      return true;
+    }
     const link = parseMachineLink(text);
     switch (link.kind) {
       case 'tailnet':
@@ -111,7 +120,7 @@ export function ScanMachineScreen({ onFound, onClose, error, onPair }: ScanMachi
           setShown({ kind: 'badPairing' });
           return true;
         }
-        setShown({ kind: 'unknown', preview: link.preview });
+        setShown({ kind: 'unknown', preview: /[a-f0-9]{24}/i.test(text) ? null : link.preview });
         return false;
     }
   }, []);
@@ -261,6 +270,21 @@ export function ScanMachineScreen({ onFound, onClose, error, onPair }: ScanMachi
           <SheetButton label={t('native.discovery.use_link')} onPress={usePasted} disabled={pasted.trim() === ''} />
         </View>
       </View>
+
+      {shown.kind === 'tunnel' ? (
+        <Sheet>
+          <Text style={styles.sheetTitle}>{t('native.machines.tunnel_title')}</Text>
+          <Text style={styles.mono}>{shown.host}</Text>
+          <Text style={styles.body}>{t('native.machines.confirm_tunnel')}</Text>
+          <View style={styles.row}>
+            <SheetButton label={t('session.dialogs.cancel')} onPress={resume} />
+            <SheetButton label={t('files.viewer.save')} primary disabled={!onTunnel} onPress={() => {
+              setShown({ kind: 'none' });
+              void onTunnel?.(shown.url).finally(resume);
+            }} />
+          </View>
+        </Sheet>
+      ) : null}
 
       {shown.kind === 'confirm' ? (
         <Sheet>
