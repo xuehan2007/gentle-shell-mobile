@@ -1,9 +1,12 @@
+import { t } from '../i18n';
 import type { ToolCore } from './client';
+import { RelayRequestError } from './errors';
 import { parseTerminals, type TerminalEntry } from './tools';
 
 export async function openTerminal(relay: Pick<ToolCore, 'tool'>, cwd: string, rows: number, cols: number): Promise<string> {
   const answer = await relay.tool('terminal_open', { cwd, rows, cols });
-  return String(answer.terminal ?? '');
+  if (typeof answer.terminal !== 'string' || !answer.terminal) throw new RelayRequestError(t('native.relay.invalid_reply'), 'host');
+  return answer.terminal;
 }
 
 export async function listTerminals(relay: Pick<ToolCore, 'tool'>): Promise<TerminalEntry[]> {

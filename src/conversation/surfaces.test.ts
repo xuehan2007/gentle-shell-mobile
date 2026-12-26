@@ -1,5 +1,6 @@
 import { formDetails, tableDetails } from '../genui/testing/fixtures';
-import { eventCardTitle, genuiRow, selectSurfaces, surfaceOutcome, SurfaceSends } from './surfaces';
+import { FakeClock } from '../testing/fakeClock';
+import { eventCardTitle, genuiRow, selectSurfaces, SURFACE_ANSWER_LIMIT_MS, surfaceOutcome, SurfaceSends } from './surfaces';
 import { assistantMessage, SESSION, toolCall } from './testFixtures';
 import { loadSnapshot } from './transcript';
 import type { CustomItem, Item, ToolItem } from './types';
@@ -215,5 +216,103 @@ describe('SurfaceSends', () => {
     await sends.send(event('setup', 1));
     sends.versions(new Map([['setup', 2]]));
     expect(seen).toEqual(['sending', 'waiting', 'none']);
+  });
+
+  describe('an answer that never comes', () => {
+    const NO_ANSWER = { state: 'failed', error: 'No answer arrived. The agent may already have your edit.' };
+    const waitingSends = async (...ids: string[]) => {
+      const clock = new FakeClock();
+      const sent: string[] = [];
+      const sends = new SurfaceSends(async (text) => void sent.push(text), clock);
+      for (const id of ids) await sends.send(event(id, 1));
+      const seen: string[] = [];
+      sends.subscribe(() => seen.push(sends.status('setup')?.state ?? 'none'));
+      return { clock, sent, sends, seen };
+    };
+
+    it('fails after the limit, not before, and Retry sends the same text with a whole new limit', async () => {
+      expect(SURFACE_ANSWER_LIMIT_MS).toBe(15000);
+      const { clock, sent, sends, seen } = await waitingSends('setup');
+      clock.advance(14999);
+      expect(sends.status('setup')).toEqual({ state: 'waiting' });
+      clock.advance(1);
+      expect(sends.status('setup')).toEqual(NO_ANSWER);
+      expect(seen).toEqual(['failed']);
+      await sends.retry('setup');
+      expect(sent).toEqual([sent[0], sent[0]]);
+      clock.advance(14999);
+      expect(sends.status('setup')).toEqual({ state: 'waiting' });
+      clock.advance(1);
+      expect(sends.status('setup')).toEqual(NO_ANSWER);
+    });
+
+    it('a late acceptance clears the error, a late refusal shows its own, another version leaves it', async () => {
+      const { clock, sends, seen } = await waitingSends('setup');
+      clock.advance(15000);
+      sends.outcome({ id: 'setup', version: 2, ok: true, error: '' });
+      expect(sends.status('setup')).toEqual(NO_ANSWER);
+      sends.outcome({ id: 'setup', version: 1, ok: false, error: 'changed meanwhile' });
+      expect(sends.status('setup')).toEqual({ state: 'failed', error: 'changed meanwhile' });
+      sends.outcome({ id: 'setup', version: 1, ok: true, error: '' });
+      expect(sends.status('setup')).toBeUndefined();
+      expect(seen).toEqual(['failed', 'failed', 'none']);
+    });
+
+    it('a retry of an edit the agent had accepted ends on its new version, whatever the stale answer said', async () => {
+      const { clock, sends } = await waitingSends('setup');
+      clock.advance(15000);
+      await sends.retry('setup');
+      const stale = { id: 'setup', version: 1, ok: false, error: 'The agent changed this form meanwhile (now v2); review your edits on it and send again.' };
+      sends.outcome(stale);
+      expect(sends.status('setup')).toEqual({ state: 'failed', error: stale.error });
+      sends.versions(new Map([['setup', 2]]));
+      expect(sends.status('setup')).toBeUndefined();
+      sends.outcome(stale);
+      expect(sends.status('setup')).toBeUndefined();
+    });
+
+    it('a newer version clears the error of the limit', async () => {
+      const { clock, sends } = await waitingSends('setup');
+      clock.advance(15000);
+      sends.versions(new Map([['setup', 2]]));
+      expect(sends.status('setup')).toBeUndefined();
+    });
+
+    it('losing the attachment fails every waiting surface at once, and only those', async () => {
+      const { clock, sends, seen } = await waitingSends('setup', 'other', 'refused');
+      sends.outcome({ id: 'refused', version: 1, ok: false, error: 'no' });
+      seen.length = 0;
+      sends.detached();
+      expect(sends.status('setup')).toEqual(NO_ANSWER);
+      expect(sends.status('other')).toEqual(NO_ANSWER);
+      expect(sends.status('refused')).toEqual({ state: 'failed', error: 'no' });
+      expect(seen).toEqual(['failed']);
+      expect(clock.pending).toBe(0);
+      sends.detached();
+      expect(seen).toEqual(['failed']);
+    });
+
+    it('every end of the wait clears its timer: an answer, a refusal, a newer version, dispose', async () => {
+      const { clock, sends } = await waitingSends('a', 'b', 'c', 'd', 'e');
+      expect(clock.pending).toBe(5);
+      sends.outcome({ id: 'a', version: 1, ok: true, error: '' });
+      sends.outcome({ id: 'b', version: 1, ok: false, error: 'no' });
+      sends.versions(new Map([['c', 2]]));
+      expect(clock.pending).toBe(2);
+      sends.dispose();
+      expect(clock.pending).toBe(0);
+    });
+
+    it('a prompt answered after dispose starts no timer', async () => {
+      const clock = new FakeClock();
+      const d = deferred();
+      const sends = new SurfaceSends(() => d.promise, clock);
+      const sending = sends.send(event('setup', 1));
+      sends.dispose();
+      d.resolve();
+      await sending;
+      expect(clock.pending).toBe(0);
+      expect(sends.status('setup')).toBeUndefined();
+    });
   });
 });

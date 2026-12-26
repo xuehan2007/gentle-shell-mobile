@@ -19,6 +19,13 @@ describe('terminals', () => {
       't-1',
     ));
 
+  it.each([[undefined], [null], [''], [7]])('a terminal_opened whose terminal is %j is an error', async (terminal) => {
+    const relay = await connected();
+    const open = openTerminal(relay.client, '~', 24, 80);
+    relay.conn().deliver({ type: 'terminal_opened', id: relay.last()!.id, ...(terminal === undefined ? {} : { terminal }) });
+    await expect(open).rejects.toMatchObject({ kind: 'host', message: 'the server sent an invalid reply' });
+  });
+
   it('terminal_list answers terminals', () =>
     answers(
       (c) => listTerminals(c),

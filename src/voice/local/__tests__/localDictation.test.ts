@@ -175,6 +175,15 @@ describe.each([
     expect(s.recorder.log).toEqual(['start', 'abort', 'start']);
     expect(s.dictation.state).toBe('listening');
   });
+});
+
+describe('cancel', () => {
+  const end = (s: Setup) => s.dictation.cancel();
+  const ended = (s: Setup) => {
+    nothingLeft(s);
+    expect(s.sink.log).not.toContainEqual(expect.stringMatching(/^done/));
+    expect(s.sink.notices).toEqual([null]);
+  };
 
   it('while listening and loading the model', async () => {
     const s = setup();
@@ -209,6 +218,151 @@ describe.each([
     s.speech.answer('late');
     await flush();
     ended(s);
+  });
+});
+
+describe('leaving the app', () => {
+  const dones = (s: Setup) => s.sink.log.filter((entry) => entry.startsWith('done'));
+  const leave = (s: Setup) => {
+    s.dictation.leave();
+    void s.transcriber.shutdown();
+  };
+
+  it.each([
+    ['before the recorder says so', (s: Setup) => (leave(s), s.recorder.end('interrupted'))],
+    ['after the recorder said so', (s: Setup) => (s.recorder.end('interrupted'), leave(s))],
+    ['after the transcriber shut down', (s: Setup) => (void s.transcriber.shutdown(), s.dictation.leave())],
+  ])('while listening, heard %s: stops at once, keeps the recording and transcribes it on return', async (_what, goes) => {
+    const s = setup();
+    await s.listen();
+    goes(s);
+    expect(s.recorder.capturing).toBe(false);
+    expect(s.dictation.state).toBe('transcribing');
+    await flush();
+    expect(s.recorder.log).toEqual(['start', 'stop']);
+    expect(s.recorder.files.size).toBe(1);
+    expect(s.speech.jobs).toEqual([]);
+    expect(s.speech.log).toEqual(['load whisper-base', 'release whisper-base']);
+
+    s.dictation.enter();
+    await flush();
+    expect(s.speech.jobs.map(({ uri }) => uri)).toEqual([...s.recorder.files]);
+    s.speech.answer('kept');
+    await flush();
+    expect(s.sink.log).toEqual(['starting', 'listening', 'transcribing', 'done kept', 'idle']);
+    expect(last(s.sink.notices)).toBeNull();
+    nothingLeft(s);
+  });
+
+  it('while listening, with both events at once on return (a suspended iPhone): transcribes', async () => {
+    const s = setup();
+    await s.listen();
+    leave(s);
+    s.dictation.enter();
+    await flush();
+    s.speech.answer('kept');
+    await flush();
+    expect(dones(s)).toEqual(['done kept']);
+    nothingLeft(s);
+  });
+
+  it.each([
+    ['aborts', (s: Setup) => s.speech.aborted()],
+    ['fails', (s: Setup) => s.speech.jobs[0]!.end.reject(new Error('no GPU in the background'))],
+  ])('while transcribing, when the job %s: does it again on return, each time it is left', async (_what, stop) => {
+    const s = setup();
+    await s.transcribing();
+    leave(s);
+    expect(s.speech.jobs[0]!.stops).toBe(1);
+    stop(s);
+    await flush();
+    expect(s.dictation.state).toBe('transcribing');
+    expect(s.recorder.files.size).toBe(1);
+    s.dictation.enter();
+    await flush();
+    expect(s.speech.jobs).toHaveLength(2);
+    leave(s);
+    s.dictation.enter();
+    s.speech.aborted();
+    await flush();
+    expect(s.speech.jobs).toHaveLength(3);
+    s.speech.answer('whole');
+    await flush();
+    expect(dones(s)).toEqual(['done whole']);
+    expect(s.sink.notices.filter(Boolean)).toEqual([]);
+    nothingLeft(s);
+  });
+
+  it('at any moment while the text arrives: writes it once, never while away', async () => {
+    for (let ticks = 0; ticks < 20; ticks++) {
+      const s = setup();
+      await s.transcribing();
+      s.speech.answer('ready');
+      for (let i = 0; i < ticks; i++) await Promise.resolve();
+      const before = dones(s);
+      leave(s);
+      await flush();
+      expect(dones(s)).toEqual(before);
+      s.dictation.enter();
+      await flush();
+      if (s.speech.jobs.length > 1) s.speech.answer('ready');
+      await flush();
+      expect(dones(s)).toEqual(['done ready']);
+      nothingLeft(s);
+    }
+  });
+
+  it('with a silent recording: says no speech on return, not before', async () => {
+    const s = setup();
+    s.recorder.peak = 0.001;
+    await s.listen();
+    leave(s);
+    await flush();
+    expect(s.sink.notices).toEqual([null]);
+    s.dictation.enter();
+    await flush();
+    expect(last(s.sink.notices)).toBe('no-speech');
+    expect(s.speech.jobs).toEqual([]);
+    nothingLeft(s);
+  });
+
+  it('a cancel while away, or once back, deletes the kept recording, and a new dictation starts clean', async () => {
+    const s = setup();
+    await s.listen();
+    leave(s);
+    await flush();
+    s.dictation.cancel();
+    await flush();
+    nothingLeft(s);
+
+    s.dictation.enter();
+    await s.listen();
+    leave(s);
+    await flush();
+    s.dictation.enter();
+    await flush();
+    s.dictation.cancel();
+    s.speech.aborted();
+    await flush();
+    nothingLeft(s);
+
+    await s.transcribing();
+    s.speech.answer('new');
+    await flush();
+    expect(dones(s)).toEqual(['done new']);
+    nothingLeft(s);
+  });
+
+  it('a kept recording whose model no longer loads says so', async () => {
+    const s = setup();
+    await s.listen();
+    leave(s);
+    await flush();
+    s.speech.loadError = new Error('gone');
+    s.dictation.enter();
+    await flush();
+    expect(last(s.sink.notices)).toBe('voice-model-failed');
+    nothingLeft(s);
   });
 });
 
@@ -273,7 +427,7 @@ describe('while the permission is asked', () => {
     expect(s.dictation.state).toBe('listening');
     s.dictation.leave();
     await flush();
-    expect(s.recorder.log).toEqual(['start', 'abort']);
+    expect(s.recorder.log).toEqual(['start', 'stop']);
   });
 
   it('granted in the background: gives up soon and never records', async () => {

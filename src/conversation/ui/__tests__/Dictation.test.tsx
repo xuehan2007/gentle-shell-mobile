@@ -185,7 +185,7 @@ describe('while dictating', () => {
     await appGoes('inactive');
     expect(fake.recorder.capturing).toBe(true);
     await appGoes('background');
-    expect(fake.recorder.log).toEqual(['start', 'abort']);
+    expect(fake.recorder.log).toEqual(['start', 'stop']);
     await appGoes('active');
     expect(fake.recorder.capturing).toBe(false);
     expect(screen.getByLabelText(MIC)).toBeTruthy();
@@ -242,7 +242,7 @@ describe('the microphone permission', () => {
     expect(fake.recorder.log).toEqual(['start']);
     expect(screen.getByLabelText(STOP)).toBeTruthy();
     await appGoes('background');
-    expect(fake.recorder.log).toEqual(['start', 'abort']);
+    expect(fake.recorder.log).toEqual(['start', 'stop']);
   });
 
   it('granted while the app stays in the background: does not record, then or later', async () => {

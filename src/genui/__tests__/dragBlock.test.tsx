@@ -12,7 +12,7 @@ import { kanbanDetails } from '../testing/fixtures';
 import { drag, finger, tap } from '../testing/gesture';
 import { onlyPrompt, zoomDrawing } from '../testing/surface';
 import { Canvas, useTapDrag } from '../ui/Canvas';
-import { LONG_PRESS_MS, useDrag } from '../ui/drag';
+import { LONG_PRESS_MS, useDrag, useDragging } from '../ui/drag';
 import { fakeTimeHere } from '../../testing/fakeTimeHere';
 
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
@@ -59,6 +59,78 @@ describe('useDrag: a long press, then a pan', () => {
     const c = config('probe-drag');
     expect(c.activateAfterLongPress).toBeUndefined();
     expect(c.minDist).toBe(0);
+  });
+
+  it('arms after the long press: a tremble before it is no scroll, and it drags from then on until the lift', async () => {
+    const seen: string[] = [];
+    await render(
+      <Root>
+        <Probe seen={seen} />
+      </Root>,
+    );
+    const f = finger(screen.getByTestId('probe'));
+    await f.down();
+    await f.moveTo(2, 1);
+    await f.rest(LONG_PRESS_MS - 1);
+    expect(seen).toEqual([]);
+    await f.rest(1);
+    expect(seen).toEqual(['start']);
+    await f.moveTo(80, 0);
+    await f.up();
+    expect(seen).toEqual(['start', 'move 80,0', 'end 80,0']);
+  });
+
+  it('a move past the slop before it arms is a scroll: resting afterwards no longer arms it', async () => {
+    const seen: string[] = [];
+    await render(
+      <Root>
+        <Probe seen={seen} />
+      </Root>,
+    );
+    const f = finger(screen.getByTestId('probe'));
+    await f.down();
+    await f.moveTo(0, 12);
+    await f.rest();
+    await f.moveTo(0, 60);
+    await f.up();
+    expect(seen).toEqual([]);
+  });
+
+  it('without a long press the first move drags, with no rest', async () => {
+    const seen: string[] = [];
+    await render(
+      <Root>
+        <Probe longPressMs={0} seen={seen} />
+      </Root>,
+    );
+    const f = finger(screen.getByTestId('probe'));
+    await f.down();
+    await f.moveTo(1, 0);
+    await f.up();
+    expect(seen).toEqual(['start', 'move 1,0', 'end 1,0']);
+  });
+
+  it('the scroll keeps the touch while idle, pressing or scrolling, and loses it only while a drag is on', async () => {
+    const Held = () => <Text testID="held">{String(useDragging())}</Text>;
+    await render(
+      <Root>
+        <Probe seen={[]} />
+        <Held />
+      </Root>,
+    );
+    const held = () => screen.getByTestId('held').props.children;
+    const f = finger(screen.getByTestId('probe'));
+    expect(held()).toBe('false');
+    await f.down();
+    expect(held()).toBe('false');
+    await f.moveTo(0, 12);
+    expect(held()).toBe('false');
+    await f.up();
+    await f.down();
+    await f.rest();
+    expect(held()).toBe('true');
+    await f.up();
+    expect(held()).toBe('false');
   });
 
   it('activated, it moves by the translation and the lift drops there', async () => {
@@ -112,8 +184,8 @@ describe('useDrag: a long press, then a pan', () => {
 });
 
 describe('useTapDrag (a canvas item) under a finger', () => {
-  const Item = (props: { onTap: () => void; onEnd: (dx: number, dy: number) => void; draggable?: boolean }) => {
-    const { gesture } = useTapDrag({ draggable: props.draggable, onTap: props.onTap, onEnd: (i) => props.onEnd(i.dx, i.dy) });
+  const Item = (props: { onTap: () => void; onEnd: (dx: number, dy: number) => void; onCancel?: () => void; draggable?: boolean }) => {
+    const { gesture } = useTapDrag({ draggable: props.draggable, onTap: props.onTap, onEnd: (i) => props.onEnd(i.dx, i.dy), onCancel: props.onCancel });
     return (
       <GestureDetector gesture={gesture}>
         <View testID="item" />
@@ -137,6 +209,30 @@ describe('useTapDrag (a canvas item) under a finger', () => {
     await finger(screen.getByTestId('item')).swipe(0, 40);
     expect(onTap).toHaveBeenCalledTimes(1);
     expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('a touch the system takes away ends a press and a drag alike: no tap, no drop, and the next touch works', async () => {
+    const onTap = jest.fn();
+    const onEnd = jest.fn();
+    const onCancel = jest.fn();
+    await render(
+      <Root>
+        <Item onTap={onTap} onEnd={onEnd} onCancel={onCancel} />
+      </Root>,
+    );
+    const f = finger(screen.getByTestId('item'));
+    await f.down();
+    await f.cancel();
+    expect(onCancel).not.toHaveBeenCalled();
+    await f.down();
+    await f.rest();
+    await f.moveTo(30, 0);
+    await f.cancel();
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onTap).not.toHaveBeenCalled();
+    expect(onEnd).not.toHaveBeenCalled();
+    await f.drag(30, -10);
+    expect(onEnd).toHaveBeenCalledWith(30, -10);
   });
 
   it('read-only items only tap', async () => {

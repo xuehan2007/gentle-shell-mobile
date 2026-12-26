@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer } from 'react';
 
 import type { FloatingShell } from './FloatingTerminal';
 import type { MessageSource } from './hosts';
+import { normalizeFolder } from './sidebar';
 
 /** Where a new floating terminal opens: the shown machine, in the shown folder, under its title. */
 export interface ShellPlace {
@@ -43,10 +44,10 @@ export function floatingTerminals(state: FloatingState, action: FloatingAction):
       return state.shown === null ? state : { ...state, shown: null };
     case 'toggle': {
       if (state.shown !== null) return { ...state, shown: null };
-      const machineId = action.at?.machineId;
-      const last = [...state.shells].reverse().find((s) => s.machineId === machineId) ?? state.shells[state.shells.length - 1];
+      const { at } = action;
+      const last = [...state.shells].reverse().find((s) => !at || samePlace(s, at));
       if (last) return { ...state, shown: last.id };
-      return action.at ? floatingTerminals(state, { type: 'open', at: action.at }) : state;
+      return at ? floatingTerminals(state, { type: 'open', at }) : state;
     }
     case 'attach':
       return { ...state, shells: state.shells.map((s) => (s.id === action.id ? { ...s, terminal: action.terminal } : s)) };
@@ -55,6 +56,12 @@ export function floatingTerminals(state: FloatingState, action: FloatingAction):
     case 'exited':
       return endAll(state, (s) => s.machineId === action.machineId && s.terminal === action.terminal);
   }
+}
+
+type Place = Pick<ShellPlace, 'machineId' | 'cwd'>;
+
+function samePlace(a: Place, b: Place): boolean {
+  return a.machineId === b.machineId && normalizeFolder(a.cwd ?? '') === normalizeFolder(b.cwd ?? '');
 }
 
 function endAll(state: FloatingState, gone: (s: FloatingShell) => boolean): FloatingState {

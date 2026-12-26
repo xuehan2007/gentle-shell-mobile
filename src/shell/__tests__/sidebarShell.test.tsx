@@ -971,12 +971,12 @@ describe('a machine row’s “+”', () => {
     expect(within(machineRow(leftDrawer())).queryByLabelText('New session on this machine')).toBeNull();
   });
 
-  it('opens the desktop’s menu: Terminal (a shell in its home folder), then Agent (choose a folder), then the machine’s tools', async () => {
+  it('opens the desktop’s menu: Terminal (in ~), then Agent (choose a folder), then the machine’s tools', async () => {
     await phone();
     await fireEvent.press(plus());
     expect(names('Workstation')).toEqual(['Terminal', 'Agent', 'Files', 'Git', 'Bots', 'Memory']);
     const sheet = screen.getByLabelText('Workstation sheet');
-    expect(within(sheet).getByText('A shell in this machine’s home folder')).toBeTruthy();
+    expect(within(sheet).getByText('Terminal in ~')).toBeTruthy();
     expect(within(sheet).getByText('Choose a folder for the agent')).toBeTruthy();
     // The row stays folded: the "+" is its own button.
     expect(machineRow(leftDrawer()).props.accessibilityState).toMatchObject({ expanded: false });

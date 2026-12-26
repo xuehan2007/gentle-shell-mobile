@@ -13,27 +13,31 @@ import { MachineGate } from '../../ui/MachineGate';
 import { Spinner } from '../../ui/motion';
 import { useAsync } from '../../ui/useAsync';
 import { forget } from '../registry';
+import { useFolderLabel } from './useFolderLabel';
 import { themed, useTheme } from '../../theme/store';
 
 export interface TerminalsScreenProps {
   machineId: string;
-  /** Show `terminal`; `undefined` opens a new shell. */
-  onOpen(terminal: string | undefined): void;
+  /** Where a new shell opens (`~` when none). */
+  cwd?: string;
+  /** Show `terminal`, which runs in `cwd`; `undefined` opens a new shell there. */
+  onOpen(terminal: string | undefined, cwd: string): void;
 }
 
-export function TerminalsScreen({ machineId, onOpen }: TerminalsScreenProps) {
+export function TerminalsScreen({ machineId, cwd, onOpen }: TerminalsScreenProps) {
   useTheme();
   const t = useT();
   return (
     <MachineGate machineId={machineId} needs="terminalSessions" unavailable={t('native.terminal.unavailable')} icon="jobs">
-      {(client, name) => <TerminalList client={client} machineName={name} onOpen={onOpen} />}
+      {(client, name) => <TerminalList client={client} machineName={name} cwd={cwd} onOpen={onOpen} />}
     </MachineGate>
   );
 }
 
-function TerminalList({ client, machineName, onOpen }: { client: RelayClient; machineName: string; onOpen(terminal: string | undefined): void }) {
+function TerminalList({ client, machineName, cwd = '~', onOpen }: { client: RelayClient; machineName: string } & Pick<TerminalsScreenProps, 'cwd' | 'onOpen'>) {
   useTheme();
   const t = useT();
+  const folder = useFolderLabel(client, cwd);
   const list = useAsync(() => listTerminals(client), [client]);
   const [ending, setEnding] = useState<TerminalEntry | null>(null);
   const [busy, setBusy] = useState(false);
@@ -58,7 +62,7 @@ function TerminalList({ client, machineName, onOpen }: { client: RelayClient; ma
   return (
     <View style={common.screen}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Button kind="primary" label={t('workspace.menu.new_terminal')} onPress={() => onOpen(undefined)} />
+        <Button kind="primary" label={t('native.terminal.new_in', { folder })} onPress={() => onOpen(undefined, cwd)} />
         {list.loading && !list.data ? (
           <View style={styles.status}>
             <Spinner color={colors.muted} size={14} />
@@ -79,7 +83,7 @@ function TerminalList({ client, machineName, onOpen }: { client: RelayClient; ma
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t('native.terminal.in', { folder: entry.cwd || '~' })}
-                  onPress={() => onOpen(entry.terminal)}
+                  onPress={() => onOpen(entry.terminal, entry.cwd || '~')}
                   style={({ pressed }) => [styles.open, pressed && { backgroundColor: colors.surfaceHover }]}
                 >
                   <Icon name="jobs" color={colors.accent} size={16} />

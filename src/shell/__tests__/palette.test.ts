@@ -182,8 +182,8 @@ describe('paletteRows: categories', () => {
     const rows = paletteRows('', [ws, off], tabs, folder, 'workspaces', undefined, undefined, remembered).filter((r) => r.group === 'Workspaces');
     expect(rows.map((r) => r.title)).toEqual(['shop', 'docs', 'webapp', '/']);
     expect(rows.slice(2).map((r) => [r.meta, r.action, r.workspace])).toEqual([
-      ['0 tabs', { kind: 'newSession', machineId: 'm1' }, { key: 'm1:/home/x/webapp', name: 'webapp', tabs: [] }],
-      ['0 tabs', { kind: 'newSession', machineId: 'm2' }, { key: 'm2:/', name: '/', tabs: [] }],
+      ['0 tabs', { kind: 'newSession', machineId: 'm1', cwd: '/home/x/webapp' }, { key: 'm1:/home/x/webapp', name: 'webapp', tabs: [] }],
+      ['0 tabs', { kind: 'newSession', machineId: 'm2', cwd: '/' }, { key: 'm2:/', name: '/', tabs: [] }],
     ]);
     // A remembered folder that holds sessions keeps opening them; All finds the empty ones too.
     expect(rows[0].action).toMatchObject({ kind: 'session', sessionId: 's1' });

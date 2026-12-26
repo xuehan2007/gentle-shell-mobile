@@ -1,5 +1,5 @@
 import { act, fireEvent, getDefaultNormalizer, render, screen, waitFor } from '@testing-library/react-native';
-import { Keyboard, Linking } from 'react-native';
+import { Keyboard, Linking, StyleSheet } from 'react-native';
 
 import { bytesToBase64, utf8Encode } from '../../relay/bytes';
 import { FleetProvider } from '../../state/FleetContext';
@@ -9,7 +9,7 @@ import { toolsFleet } from '../../testing/toolsHost';
 import { lastWebView, pageMessage } from '../../testing/webviewMock';
 import { PageChannel } from '../pageChannel';
 import { RESIZE_DEBOUNCE_MS } from '../resize';
-import { PAGE_INPUT_LIMIT, PAGE_LINK_LIMIT, TerminalScreen } from '../ui/TerminalScreen';
+import { PAGE_INPUT_LIMIT, PAGE_LINK_LIMIT, TerminalScreen, type FloatingTerminalProps } from '../ui/TerminalScreen';
 import { TerminalsScreen } from '../ui/TerminalsScreen';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));
@@ -65,6 +65,57 @@ describe('TerminalScreen', () => {
     );
     await pump();
     expect(screen.getByText('Terminals aren’t available on this machine')).toBeTruthy();
+  });
+});
+
+describe('TerminalScreen while its shell opens', () => {
+  const openSlowly = async (floating?: FloatingTerminalProps) => {
+    const env = await toolsFleet();
+    stop = env.stop;
+    const conn = env.transport.connections[0];
+    const answer = conn.onSend!;
+    let release = () => undefined as void;
+    conn.onSend = (message) => {
+      if (message.type === 'terminal_open') release = () => answer(message);
+      else answer(message);
+    };
+    const view = await render(
+      <FleetProvider fleet={env.fleet}>
+        <TerminalScreen machineId={env.machineId} floating={floating} />
+      </FleetProvider>,
+    );
+    await pump();
+    await act(async () => pageMessage({ type: 'ready', rows: 24, cols: 80 }));
+    await pump();
+    expect(env.sent('terminal_open')).toHaveLength(1);
+    const answered = async () => {
+      await act(async () => release());
+      await pump();
+    };
+    return { env, view, answered };
+  };
+
+  it('left meanwhile, it leaves no shell on the machine', async () => {
+    const { env, view, answered } = await openSlowly();
+    await view.unmount();
+    await answered();
+    expect(env.sent('terminal_close')).toEqual([{ type: 'terminal_close', id: expect.any(String), terminal: 't-1' }]);
+    expect(env.host.tools.shell.list()).toEqual([]);
+  });
+
+  it('ended meanwhile from the floating card, the shell ends once it has opened and the card is told', async () => {
+    const onEnded = jest.fn();
+    const { env, answered } = await openSlowly({ slot: 'floating-1', title: 'Terminal in shop', onHide: jest.fn(), onTerminal: jest.fn(), onEnded });
+    await fireEvent.press(screen.getByLabelText('End this terminal'));
+    await fireEvent.press(screen.getByLabelText('End terminal'));
+    await pump();
+    expect(screen.queryByText('The shell was not ended.')).toBeNull();
+    expect(onEnded).not.toHaveBeenCalled();
+    await answered();
+    expect(env.sent('terminal_close')).toHaveLength(1);
+    expect(env.host.tools.shell.list()).toEqual([]);
+    expect(onEnded).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('End this terminal?')).toBeNull();
   });
 });
 
@@ -433,23 +484,90 @@ describe('TerminalScreen page messages', () => {
   });
 });
 
+describe('the strip of the full-screen terminal', () => {
+  const show = async (props: { cwd?: string; terminal?: string }, prepare?: (env: Awaited<ReturnType<typeof toolsFleet>>) => void) => {
+    const env = await toolsFleet();
+    stop = env.stop;
+    prepare?.(env);
+    await render(
+      <FleetProvider fleet={env.fleet}>
+        <TerminalScreen machineId={env.machineId} {...props} />
+      </FleetProvider>,
+    );
+    await pump();
+    return env;
+  };
+  const ready = async () => {
+    await act(async () => pageMessage({ type: 'ready', rows: 24, cols: 80 }));
+    await pump();
+  };
+
+  it('names the folder and the machine once attached, the status before and after', async () => {
+    await show({ cwd: '/home/me/shop' });
+    expect(screen.getByText('Starting…')).toBeTruthy();
+    expect(screen.queryByLabelText('shop · Workstation')).toBeNull();
+    await ready();
+    expect(screen.getByLabelText('shop · Workstation')).toBeTruthy();
+    const folder = StyleSheet.flatten(screen.getByText('shop').props.style);
+    const machine = StyleSheet.flatten(screen.getByText(' · Workstation').props.style);
+    expect(folder.flexShrink).toBe(1);
+    expect(machine).toMatchObject({ flexShrink: 0, maxWidth: '50%' });
+    await act(async () => pageMessage({ type: 'input', data: 'exit\r' }));
+    await pump();
+    expect(screen.getByText('The shell ended.')).toBeTruthy();
+    expect(screen.queryByLabelText('shop · Workstation')).toBeNull();
+  });
+
+  it('names the home folder ~, given as such, not given, or by its path', async () => {
+    for (const cwd of ['~', undefined, '/home/me']) {
+      await show({ cwd });
+      await ready();
+      expect(screen.getByLabelText('~ · Workstation')).toBeTruthy();
+      await screen.unmount();
+      await act(async () => stop?.());
+    }
+  });
+
+  it('with a listed shell and its folder, attaches to it and never opens one', async () => {
+    const env = await show({ terminal: 't-1', cwd: '/home/me/docs' }, (e) => void e.host.tools.shell.spawn('/home/me/docs'));
+    await ready();
+    expect(screen.getByLabelText('docs · Workstation')).toBeTruthy();
+    expect(env.sent('terminal_attach').map((m) => m.terminal)).toEqual(['t-1']);
+    expect(env.sent('terminal_open')).toEqual([]);
+  });
+});
+
 describe('TerminalsScreen', () => {
+  it('names the folder a new terminal opens in, and opens it there', async () => {
+    const env = await toolsFleet();
+    stop = env.stop;
+    const onOpen = jest.fn();
+    await render(
+      <FleetProvider fleet={env.fleet}>
+        <TerminalsScreen machineId={env.machineId} cwd="/home/me/shop" onOpen={onOpen} />
+      </FleetProvider>,
+    );
+    await pump();
+    await fireEvent.press(screen.getByRole('button', { name: 'New terminal in shop' }));
+    expect(onOpen.mock.calls).toEqual([[undefined, '/home/me/shop']]);
+  });
+
   it('lists running shells, opens one, starts a new one, and ends one after confirming', async () => {
     const env = await toolsFleet();
     stop = env.stop;
     env.host.tools.shell.spawn('/home/me/docs');
-    const opened: (string | undefined)[] = [];
+    const opened: [string | undefined, string?][] = [];
     await render(
       <FleetProvider fleet={env.fleet}>
-        <TerminalsScreen machineId={env.machineId} onOpen={(terminal) => opened.push(terminal)} />
+        <TerminalsScreen machineId={env.machineId} onOpen={(terminal, cwd) => opened.push([terminal, cwd])} />
       </FleetProvider>,
     );
     await pump();
     expect(env.sent('terminal_list')).toHaveLength(1);
     await fireEvent.press(screen.getByLabelText('Terminal in /home/me/docs'));
-    expect(opened).toEqual(['t-1']);
-    await fireEvent.press(screen.getByLabelText('New terminal'));
-    expect(opened).toEqual(['t-1', undefined]);
+    expect(opened).toEqual([['t-1', '/home/me/docs']]);
+    await fireEvent.press(screen.getByLabelText('New terminal in ~'));
+    expect(opened[1]).toEqual([undefined, '~']);
 
     await fireEvent.press(screen.getByLabelText('End terminal in /home/me/docs'));
     expect(env.sent('terminal_close')).toEqual([]);

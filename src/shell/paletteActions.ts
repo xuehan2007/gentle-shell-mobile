@@ -9,7 +9,7 @@ import type { RightPanel } from './sidePanels';
 /** The shell's intents the palette's rows ask for. */
 export interface PaletteHost {
   openSession(machineId: string, sessionId: string, title: string, cwd?: string): void;
-  newSession(machineId?: string): void;
+  newSession(machineId?: string, cwd?: string): void;
   /** A new session started in a folder of a machine. */
   startIn(machineId: string, cwd: string): void;
   /** The browser's blank card. */
@@ -66,7 +66,7 @@ export function runPaletteAction(action: PaletteAction, host: PaletteHost): void
       host.setOverlay(null);
       return host.focusMachine(action.machineId);
     case 'newSession':
-      return host.newSession(action.machineId);
+      return host.newSession(action.machineId, action.cwd);
     case 'newSessionIn':
       return host.startIn(action.machineId, action.cwd);
     case 'newPage':
@@ -114,7 +114,7 @@ export function runShortcut(shortcut: Shortcut, state: ShortcutState, host: Shel
     case 'workspaces':
       return host.setOverlay({ kind: 'palette', category: 'workspaces' });
     case 'newTab':
-      return host.newSession(state.machineId);
+      return host.newSession(state.machineId, state.cwd);
     case 'closeTab':
       if (state.active) {
         const key = state.active;

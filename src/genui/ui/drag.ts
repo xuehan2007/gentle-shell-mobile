@@ -15,14 +15,6 @@ export interface Delta {
   dy: number;
 }
 
-export interface Target {
-  id: string;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
 export function snap(v: number, grid: number = GRID): number {
   return grid > 0 ? Math.round(v / grid) * grid : v;
 }
@@ -35,39 +27,6 @@ export function canvasDelta(dx: number, dy: number, scale: number): Delta {
 export function dragTo(start: Point, delta: Delta, grid: number = GRID): Point {
   return { x: snap(start.x + delta.dx, grid), y: snap(start.y + delta.dy, grid) };
 }
-
-export function hitTarget(point: Point, targets: readonly Target[]): string | null {
-  for (let i = targets.length - 1; i >= 0; i--) {
-    const t = targets[i];
-    if (point.x >= t.x && point.x <= t.x + t.width && point.y >= t.y && point.y <= t.y + t.height) return t.id;
-  }
-  return null;
-}
-
-export type DragPhase = 'idle' | 'pressing' | 'dragging' | 'scrolling';
-
-export type DragSignal =
-  | { type: 'down'; immediate?: boolean }
-  | { type: 'armed' }
-  | { type: 'move'; dx: number; dy: number }
-  | { type: 'up' }
-  | { type: 'terminate' };
-
-export function dragPhase(phase: DragPhase, signal: DragSignal, slop: number = TOUCH_SLOP): DragPhase {
-  switch (signal.type) {
-    case 'down':
-      return signal.immediate ? 'dragging' : 'pressing';
-    case 'armed':
-      return phase === 'pressing' ? 'dragging' : phase;
-    case 'move':
-      return phase === 'pressing' && Math.hypot(signal.dx, signal.dy) > slop ? 'scrolling' : phase;
-    case 'up':
-    case 'terminate':
-      return 'idle';
-  }
-}
-
-export const yieldsToScroll = (phase: DragPhase): boolean => phase !== 'dragging';
 
 export const DragScaleContext = createContext<() => number>(() => 1);
 

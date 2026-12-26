@@ -1,6 +1,7 @@
 import { t, type TextKey } from '../i18n';
 import { eventPrompt, type GenUiEvent } from '../genui/events';
 import { parseSurface } from '../genui/types';
+import { systemClock, type Clock, type TimerHandle } from '../relay/clock';
 import type { Item, ToolItem } from './types';
 
 export const GENUI_TOOL = 'gentle_ui';
@@ -117,12 +118,18 @@ interface Pending {
   status: SendStatus;
 }
 
+export const SURFACE_ANSWER_LIMIT_MS = 15000;
+
 /** The send state of each surface, by id, outside the rows (a virtualized row keeps it). */
 export class SurfaceSends {
   private readonly pending = new Map<string, Pending>();
+  private readonly limits = new Map<string, TimerHandle>();
   private readonly listeners = new Set<() => void>();
 
-  constructor(private readonly prompt: (text: string) => Promise<unknown>) {}
+  constructor(
+    private readonly prompt: (text: string) => Promise<unknown>,
+    private readonly clock: Clock = systemClock,
+  ) {}
 
   status(id: string): SendStatus | undefined {
     return this.pending.get(id)?.status;
@@ -147,9 +154,9 @@ export class SurfaceSends {
 
   outcome(outcome: SurfaceOutcome): void {
     const known = this.pending.get(outcome.id);
-    if (!known || known.event.version !== outcome.version || known.status.state === 'failed') return;
-    if (outcome.ok) this.pending.delete(outcome.id);
-    else this.pending.set(outcome.id, { ...known, status: { state: 'failed', error: outcome.error } });
+    if (!known || known.event.version !== outcome.version) return;
+    if (outcome.ok) this.drop(outcome.id);
+    else this.put(outcome.id, { ...known, status: { state: 'failed', error: outcome.error } });
     this.emit();
   }
 
@@ -159,24 +166,57 @@ export class SurfaceSends {
     for (const [id, known] of this.pending) {
       const version = latest.get(id);
       if (version != null && version > known.event.version) {
-        this.pending.delete(id);
+        this.drop(id);
         changed = true;
       }
     }
     if (changed) this.emit();
   }
 
+  /** The attachment ended: the host gives an outcome only to the attachment that sent the edit. */
+  detached(): void {
+    const waiting = [...this.pending].filter(([, known]) => known.status.state === 'waiting');
+    for (const [id, known] of waiting) this.unanswered(id, known);
+    if (waiting.length) this.emit();
+  }
+
+  dispose(): void {
+    for (const id of [...this.pending.keys()]) this.drop(id);
+  }
+
+  private unanswered(id: string, known: Pending): void {
+    this.put(id, { ...known, status: { state: 'failed', error: t('native.genui.no_answer') } });
+  }
+
+  private put(id: string, next: Pending): void {
+    this.drop(id);
+    this.pending.set(id, next);
+    if (next.status.state !== 'waiting') return;
+    const expire = () => {
+      this.unanswered(id, next);
+      this.emit();
+    };
+    this.limits.set(id, this.clock.setTimeout(expire, SURFACE_ANSWER_LIMIT_MS));
+  }
+
+  private drop(id: string): void {
+    this.pending.delete(id);
+    if (!this.limits.has(id)) return;
+    this.clock.clearTimeout(this.limits.get(id));
+    this.limits.delete(id);
+  }
+
   private async go(next: Pending): Promise<void> {
     const id = next.event.id;
-    this.pending.set(id, next);
+    this.put(id, next);
     this.emit();
     try {
       await this.prompt(next.text);
       if (this.pending.get(id) !== next) return; // answered, or a newer version, meanwhile
-      this.pending.set(id, { ...next, status: { state: 'waiting' } });
+      this.put(id, { ...next, status: { state: 'waiting' } });
     } catch (err) {
       if (this.pending.get(id) !== next) return;
-      this.pending.set(id, { ...next, status: { state: 'failed', error: t('native.genui.not_sent', { error: err instanceof Error ? err.message : String(err) }) } });
+      this.put(id, { ...next, status: { state: 'failed', error: t('native.genui.not_sent', { error: err instanceof Error ? err.message : String(err) }) } });
     }
     this.emit();
   }

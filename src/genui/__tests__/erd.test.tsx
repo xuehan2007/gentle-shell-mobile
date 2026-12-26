@@ -79,6 +79,39 @@ describe('editing, sent as the desktop’s change list', () => {
     });
   });
 
+  describe('where a dragged column lands', () => {
+    const at = (id: string, x: number, y: number) => ({ id, columns: [{ name: `${id}_a`, type: 'text' }], x, y });
+    const details = { ...erdDetails, spec: { tables: [at('from', 0, 0), at('under', 400, 0), at('over', 500, 0)], relations: [] } };
+    const { tables } = erdCanvas(parseErd(details.spec));
+    const from = tables.get('from')!;
+    const under = tables.get('under')!;
+    const over = tables.get('over')!;
+    const y = columnY(from, 0);
+    const relations = async (x: number, dy = 0) => {
+      const onEvent = jest.fn();
+      const view = await render(<Surface surface={details} onEvent={onEvent} />);
+      await finger(screen.getByTestId('genui-column-from.from_a')).drag(x - (from.x + from.w / 2), dy);
+      const send = screen.queryByTestId('genui-send');
+      if (send) await fireEvent.press(send);
+      await view.unmount();
+      return onEvent.mock.calls.flatMap(([event]) => event.changes.map((c: { relation: { to: unknown } }) => c.relation.to));
+    };
+
+    it('is the table under the finger; the last drawn wins where they overlap', async () => {
+      expect(columnY(under, 0)).toBe(y);
+      expect(await relations(under.x + 20)).toEqual(['under.under_a']);
+      expect(await relations(over.x + 20)).toEqual(['over.over_a']);
+    });
+
+    it('counts the edges in and the gaps out', async () => {
+      expect(await relations(under.x)).toEqual(['under.under_a']);
+      expect(await relations(over.x + over.w)).toEqual(['over.over_a']);
+      expect(await relations(under.x - 1)).toEqual([]);
+      expect(await relations(over.x + over.w + 1)).toEqual([]);
+      expect(await relations(under.x + 20, 300)).toEqual([]);
+    });
+  });
+
   it('adds a column to a table, named at once', async () => {
     const onEvent = jest.fn();
     await render(<Surface surface={erdDetails} onEvent={onEvent} />);

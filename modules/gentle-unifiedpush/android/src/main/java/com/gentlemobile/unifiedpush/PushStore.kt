@@ -65,6 +65,16 @@ class PushStore(context: Context) {
     prefs.edit().putString("shown", next.toString()).commit()
   }
 
+  @Synchronized
+  fun wasHandled(message: String): Boolean = PushReplays.handled(handled(), message)
+
+  @Synchronized
+  fun markHandled(message: String) {
+    prefs.edit().putString("handled", PushReplays.with(handled(), message).joinToString(",")).commit()
+  }
+
+  private fun handled(): List<String> = prefs.getString("handled", null)?.split(",") ?: emptyList()
+
   private fun shown(): JSONObject =
     try {
       JSONObject(prefs.getString("shown", null) ?: "{}")

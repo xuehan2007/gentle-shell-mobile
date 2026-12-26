@@ -5,7 +5,7 @@ import { MemoryStorage } from '../../machines/store';
 import { TabStore } from '../../state/tabs';
 import { applyAppearance, DEFAULT_APPEARANCE, type Appearance } from '../../theme/appearance';
 import { colors } from '../../theme/colors';
-import { forgetSceneFailures } from '../Shell';
+import { forgetSceneFailures } from '../sceneFailures';
 import { marksFleet, mountShell } from '../testShell';
 import { pump } from '../../testing/relayHarness';
 

@@ -32,6 +32,15 @@ async function setup() {
   return { clock, transport, host, client, screen, session, sent };
 }
 
+/** The host runs `terminal_open` at once, but its answers wait for `release`. */
+function holdOpen(transport: FakeTransport) {
+  const conn = transport.connections.at(-1)!;
+  const answer = conn.onSend!;
+  const held: (() => void)[] = [];
+  conn.onSend = (message) => (message.type === 'terminal_open' ? held.push(() => answer(message)) : answer(message));
+  return { release: () => held.splice(0).forEach((go) => go()) };
+}
+
 describe('TerminalSession', () => {
   it('opens a shell in a folder with its size and shows its prompt', async () => {
     const { session, screen, sent } = await setup();
@@ -163,5 +172,110 @@ describe('TerminalSession', () => {
     await session.open('~', 24, 80);
     expect(session.state).toBe('failed');
     expect(session.error).toBe('too many terminal sessions');
+  });
+
+  describe('while the shell is opening', () => {
+    it('a close waits for the shell, then ends it there', async () => {
+      const { session, host, transport, sent } = await setup();
+      const slow = holdOpen(transport);
+      void session.open('~', 24, 80);
+      await flush();
+      const closing = session.close();
+      await flush();
+      expect(sent('terminal_close')).toEqual([]);
+      expect(session.state).toBe('opening');
+      slow.release();
+      await closing;
+      expect(sent('terminal_close')).toEqual([{ type: 'terminal_close', id: expect.any(String), terminal: 't-1' }]);
+      expect(session.state).toBe('closed');
+      expect(host.tools.shell.list()).toEqual([]);
+    });
+
+    it('a close whose open is refused sends nothing and keeps the reason', async () => {
+      const { session, host, transport, sent } = await setup();
+      host.tools.shell.failOpen = 'too many terminal sessions';
+      const slow = holdOpen(transport);
+      void session.open('~', 24, 80);
+      await flush();
+      const closing = session.close();
+      slow.release();
+      await closing;
+      expect(sent('terminal_close')).toEqual([]);
+      expect(session.state).toBe('failed');
+      expect(session.error).toBe('too many terminal sessions');
+    });
+
+    it('disposed, it ends the shell once it has opened, showing nothing', async () => {
+      const { session, screen, host, transport, sent } = await setup();
+      const slow = holdOpen(transport);
+      void session.open('~', 24, 80);
+      await flush();
+      session.dispose();
+      slow.release();
+      await flush();
+      expect(sent('terminal_close')).toEqual([{ type: 'terminal_close', id: expect.any(String), terminal: 't-1' }]);
+      expect(host.tools.shell.list()).toEqual([]);
+      expect(screen.events).toEqual([]);
+    });
+
+    it('closed and then disposed, it ends the shell once', async () => {
+      const { session, host, transport, sent } = await setup();
+      const slow = holdOpen(transport);
+      void session.open('~', 24, 80);
+      await flush();
+      const closing = session.close();
+      session.dispose();
+      slow.release();
+      await closing;
+      await flush();
+      expect(sent('terminal_close')).toHaveLength(1);
+      expect(host.tools.shell.list()).toEqual([]);
+    });
+
+    it('an answer without its id fails the open', async () => {
+      const { session, transport, sent } = await setup();
+      const conn = transport.connections[0];
+      conn.onSend = null;
+      const opening = session.open('~', 24, 80);
+      conn.deliver({ type: 'terminal_opened', id: sent('terminal_open')[0].id });
+      await opening;
+      expect(session.state).toBe('failed');
+      expect(session.terminal).toBeNull();
+      expect(session.error).toBe('the server sent an invalid reply');
+    });
+
+    it('a connection lost before the answer fails the open, and a waiting close sends nothing', async () => {
+      const { session, host, transport, clock, sent } = await setup();
+      holdOpen(transport);
+      void session.open('~', 24, 80);
+      await flush();
+      const closing = session.close();
+      host.dropAll('network lost');
+      await closing;
+      expect(session.state).toBe('failed');
+      clock.advance(RETRY_MS);
+      await flush();
+      expect(sent('terminal_close')).toEqual([]);
+      expect(sent('terminal_attach')).toEqual([]);
+    });
+
+    it('a connection lost right after the answer leaves it detached, and it re-attaches', async () => {
+      const { session, transport, clock, client, sent } = await setup();
+      const conn = transport.connections[0];
+      const slow = holdOpen(transport);
+      const opening = session.open('~', 24, 80);
+      await flush();
+      slow.release();
+      const states: string[] = [];
+      session.onChange(() => states.push(session.state));
+      conn.drop('network lost');
+      expect(client.state).not.toBe('connected');
+      await opening;
+      expect(states).toEqual(['detached']);
+      clock.advance(RETRY_MS);
+      await flush();
+      expect(sent('terminal_attach')).toEqual([{ type: 'terminal_attach', id: expect.any(String), terminal: 't-1' }]);
+      expect(session.state).toBe('attached');
+    });
   });
 });

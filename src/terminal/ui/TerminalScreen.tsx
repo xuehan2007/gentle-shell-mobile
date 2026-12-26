@@ -22,6 +22,7 @@ import { validGridSide } from '../resize';
 import { TerminalSession, type TerminalSink, type TerminalState } from '../session';
 import { AccessoryBar } from './AccessoryBar';
 import { LinkSheet } from './LinkSheet';
+import { useFolderLabel } from './useFolderLabel';
 import { themed, useTheme } from '../../theme/store';
 
 /** The floating card's part: its header, and what the shell learns. */
@@ -37,7 +38,7 @@ export interface FloatingTerminalProps {
 
 export interface TerminalScreenProps {
   machineId: string;
-  /** Where a new shell starts (`~` when none). */
+  /** Where a new shell starts, or a listed one runs (`~` when none). */
   cwd?: string;
   /** A listed shell to show instead of opening one. */
   terminal?: string;
@@ -303,6 +304,7 @@ function TerminalPane({
     if (onDeath()) channel.unready();
   };
 
+  const folder = useFolderLabel(client, floating ? undefined : cwd);
   const state = session.state;
   const statusKey = STATUS[state];
   const status = state === 'failed' ? t('native.terminal.open_failed', { error: session.error ?? '' }) : statusKey ? t(statusKey) : undefined;
@@ -330,9 +332,20 @@ function TerminalPane({
       {status || (live && !floating) ? (
         <View style={styles.strip}>
           {state === 'opening' || state === 'attaching' || state === 'detached' ? <Spinner color={colors.muted} size={12} /> : null}
-          <Text accessibilityRole={state === 'failed' ? 'alert' : undefined} style={[styles.status, state === 'failed' && { color: colors.danger }]} numberOfLines={2}>
-            {status ?? machineName}
-          </Text>
+          {status ? (
+            <Text accessibilityRole={state === 'failed' ? 'alert' : undefined} style={[styles.status, state === 'failed' && { color: colors.danger }]} numberOfLines={2}>
+              {status}
+            </Text>
+          ) : (
+            <View accessible accessibilityLabel={`${folder} · ${machineName}`} style={styles.where}>
+              <Text style={styles.folder} numberOfLines={1}>
+                {folder}
+              </Text>
+              <Text style={styles.machine} numberOfLines={1}>
+                {` · ${machineName}`}
+              </Text>
+            </View>
+          )}
           {live && !floating ? (
             <Pressable accessibilityRole="button" accessibilityLabel={t('native.terminal.end_this')} onPress={askEnd} hitSlop={6} style={styles.end}>
               <Text style={styles.endText}>{t('native.terminal.end')}</Text>
@@ -398,6 +411,9 @@ const styles = themed(() => StyleSheet.create({
     borderBottomColor: colors.border,
   },
   status: { flex: 1, color: colors.muted, fontSize: type.tab },
+  where: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' },
+  folder: { flexShrink: 1, color: colors.fg, fontSize: type.tab },
+  machine: { flexShrink: 0, maxWidth: '50%', color: colors.muted, fontSize: type.tab },
   end: { paddingHorizontal: space.inset, paddingVertical: 4, borderRadius: 999, borderWidth: 1, borderColor: alpha(colors.danger, 0.4) },
   endText: { color: colors.danger, fontSize: type.tab, fontWeight: '600' },
   page: { flex: 1, backgroundColor: TERMINAL_THEME.background },

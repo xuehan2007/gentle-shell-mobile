@@ -132,7 +132,7 @@ describe('the terminal in Spanish', () => {
 
   it('lists the shells with New terminal and the hint in Spanish', async () => {
     await tools((machineId) => <TerminalsScreen machineId={machineId} onOpen={() => undefined} />);
-    expect(screen.getByRole('button', { name: ES['workspace.menu.new_terminal'] })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Terminal nueva en ~' })).toBeTruthy();
     expect(screen.getByText(ES['native.terminal.hint'])).toBeTruthy();
   });
 

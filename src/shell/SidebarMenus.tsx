@@ -93,7 +93,7 @@ export function MachineAddMenu({
       <MenuItem
         icon="square-terminal"
         label={t('workspace.pane_kind.terminal')}
-        detail={t(onTerminal ? 'workspace.machines.terminal_home' : 'workspace.machines.terminal_unavailable')}
+        detail={onTerminal ? t('native.terminal.in', { folder: '~' }) : t('workspace.machines.terminal_unavailable')}
         onPress={onTerminal}
       />
       <MenuItem icon="bot" label={t('workspace.pane_kind.agent')} detail={t('workspace.machines.agent_folder')} onPress={onAgent} />

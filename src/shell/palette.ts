@@ -58,7 +58,7 @@ export const PALETTE_CATEGORIES: readonly { value: PaletteCategory; readonly lab
 export type PaletteAction =
   | { kind: 'session'; machineId: string; sessionId: string; title: string; cwd?: string }
   | { kind: 'machine'; machineId: string }
-  | { kind: 'newSession'; machineId: string }
+  | { kind: 'newSession'; machineId: string; cwd?: string }
   | { kind: 'newSessionIn'; machineId: string; cwd: string }
   | { kind: 'screen'; screen: PaletteScreen; machineId?: string }
   | { kind: 'overlay'; overlay: PaletteOverlay }
@@ -203,8 +203,8 @@ function addMachineRow(group: string): PaletteRow {
 
 /**
  * Each workspace with its tab count and the current mark; opening one shows its tab (or its newest
- * session); a remembered one with none opens the new-session form on its machine, as the workspace
- * menu does.
+ * session); a remembered one with none opens the new-session form on its machine, in its folder,
+ * as the workspace menu does.
  */
 function workspaceRows(needle: string, machines: readonly MachineView[], tabs: TabsState, all: boolean, names?: Readonly<Record<string, string>>, remembered?: Remembered): PaletteRow[] {
   const scored = sidebarWorkspaces(machines, tabs, names, remembered)
@@ -217,7 +217,7 @@ function workspaceRows(needle: string, machines: readonly MachineView[], tabs: T
     const count = open.length;
     const action: PaletteAction = target
       ? { kind: 'session', machineId: target.machineId, sessionId: target.session.id, title: target.session.title.trim() || t('native.session.untitled'), cwd: target.session.cwd }
-      : { kind: 'newSession', machineId: w.machineId };
+      : { kind: 'newSession', machineId: w.machineId, cwd: w.root };
     return [
       {
         key: `workspace:${w.key}`,

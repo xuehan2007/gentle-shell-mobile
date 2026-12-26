@@ -28,7 +28,7 @@ import { SheetHost } from '../ui/SheetHost';
 
 export type RootParams = {
   Shell: undefined;
-  Terminals: { machineId: string };
+  Terminals: { machineId: string; cwd?: string };
   Terminal: { machineId: string; terminal?: string; cwd?: string };
   Files: { machineId: string; path?: string };
   File: { machineId: string; path: string };
@@ -93,7 +93,11 @@ export function RootNavigator({ demo }: { demo: boolean }) {
           <Stack.Screen name="Shell" component={ShellScreen} options={{ headerShown: false }} />
           <Stack.Screen name="Terminals" options={{ title: t('native.nav.terminals') }}>
             {({ route, navigation }) => (
-              <TerminalsScreen machineId={route.params.machineId} onOpen={(terminal) => navigation.navigate('Terminal', { machineId: route.params.machineId, terminal })} />
+              <TerminalsScreen
+                machineId={route.params.machineId}
+                cwd={route.params.cwd}
+                onOpen={(terminal, cwd) => navigation.navigate('Terminal', { machineId: route.params.machineId, terminal, cwd })}
+              />
             )}
           </Stack.Screen>
           <Stack.Screen name="Terminal" options={{ title: t('workspace.pane_kind.terminal') }}>

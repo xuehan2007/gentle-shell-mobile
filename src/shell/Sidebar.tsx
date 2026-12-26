@@ -16,6 +16,7 @@ import {
   lastUnopened,
   MACHINE_TOOLS,
   searchSidebar,
+  sessionTitle,
   sidebarMachines,
   sidebarWorkspaces,
   type BotList,
@@ -429,7 +430,7 @@ function Workspace({
             {w.name}
           </Text>
           {several ? (
-            <Text style={styles.meta} numberOfLines={1}>
+            <Text style={styles.machineName} numberOfLines={1}>
               {w.machineName}
             </Text>
           ) : null}
@@ -479,7 +480,7 @@ function SessionRow({
 }) {
   useTheme();
   const t = useT();
-  const title = row.session.title.trim() || t('native.session.untitled');
+  const title = sessionTitle(row.session);
   const tone = row.mark === 'needs' ? colors.warning : row.mark === 'working' ? colors.accent : row.mark === 'detached' ? colors.faint : row.active ? colors.fg : colors.muted;
   return (
     <Appear>
@@ -493,11 +494,11 @@ function SessionRow({
         marker={row.active}
       >
         <Ico name={row.tab ? 'message-square' : 'unlink'} color={row.tab ? tone : colors.muted} size={12} />
-        <Text style={[styles.rowText, (row.active || row.tab) && { color: row.active ? colors.fg : colors.muted }]} numberOfLines={1}>
+        <Text style={[styles.sessionTitle, (row.active || row.tab) && { color: row.active ? colors.fg : colors.muted }]} numberOfLines={1}>
           {title}
         </Text>
         {machine ? (
-          <Text style={styles.meta} numberOfLines={1}>
+          <Text style={styles.machineName} numberOfLines={1}>
             {machine}
           </Text>
         ) : null}
@@ -620,9 +621,12 @@ const styles = themed(() => StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: ROW, paddingRight: space.gap, borderRadius: 6 },
   spaceRow: { flex: 1, minWidth: 0, paddingLeft: 4, paddingRight: 6 },
   chevron: { width: 20, alignItems: 'center' },
-  spaceName: { flex: 1, color: colors.muted, fontSize: type.body - 0.5, fontWeight: '500' },
+  // Never `flex: 1`: its zero basis would give the machine beside it its whole width first.
+  spaceName: { flexGrow: 1, flexShrink: 1, color: colors.muted, fontSize: type.body - 0.5, fontWeight: '500' },
+  sessionTitle: { flexGrow: 1, flexShrink: 1, color: colors.muted, fontSize: type.body - 0.5 },
   rowText: { flex: 1, color: colors.muted, fontSize: type.body - 0.5 },
   meta: { maxWidth: 96, color: colors.faint, fontSize: type.meta, fontFamily: type.monoFamily },
+  machineName: { flexShrink: 1000, minWidth: 0, maxWidth: 96, color: colors.faint, fontSize: type.meta, fontFamily: type.monoFamily },
   count: { color: colors.faint, fontSize: type.meta, fontFamily: type.monoFamily, minWidth: 12, textAlign: 'right' },
   dot: { width: 6, height: 6, borderRadius: 3 },
   slot: { width: 12, height: 12, alignItems: 'center', justifyContent: 'center' },

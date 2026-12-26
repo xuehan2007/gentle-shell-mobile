@@ -2,7 +2,7 @@ import type { MachineView } from '../../machines/fleet';
 import { NO_CAPABILITIES, parseCapabilities } from '../../relay/capabilities';
 import type { SessionEntry } from '../../relay/protocol';
 import { tabKey, type TabsState } from '../../state/tabs';
-import { botGroups, placeSessions, searchSidebar, sessionMark, sidebarMachines, sidebarWorkspaces } from '../sidebar';
+import { botGroups, placeSessions, searchSidebar, sessionMark, sessionTitle, sidebarMachines, sidebarWorkspaces } from '../sidebar';
 
 function machine(id: string, name: string, sessions: SessionEntry[], over: Partial<MachineView> = {}): MachineView {
   return {
@@ -161,11 +161,36 @@ describe('sidebarWorkspaces', () => {
     expect(workspaces.map((w) => w.name)).toEqual(['Root']);
   });
 
+  it('tells folders of the same name on one machine apart with their parent, leaving keys and given names alone', () => {
+    const names = (roots: string[], given?: Record<string, string>) =>
+      sidebarWorkspaces([machine('m1', 'Workstation', []), laptop], none, given, { m1: roots }).workspaces.map((w) => [w.key, w.name]);
+    expect(names(['/home/me/shop', '/srv/shop', '/home/me/docs'])).toEqual([
+      ['m1:/home/me/shop', 'me/shop'],
+      ['m1:/srv/shop', 'srv/shop'],
+      ['m1:/home/me/docs', 'docs'],
+      ['m2:/home/me/shop', 'shop'],
+    ]);
+    expect(names(['/home/me/shop', '/srv/shop'], { 'm1:/srv/shop': 'Store' }).slice(0, 2)).toEqual([
+      ['m1:/home/me/shop', 'me/shop'],
+      ['m1:/srv/shop', 'Store'],
+    ]);
+    // The same parent too: as many folders up as it takes.
+    expect(names(['/a/x/shop', '/b/x/shop', '/shop']).slice(0, 3).map(([, name]) => name)).toEqual(['a/x/shop', 'b/x/shop', 'shop']);
+  });
+
   it('marks the sessions of a machine that is not connected as detached', () => {
     const off = machine('m3', 'Old desk', [{ id: 'o1', title: 'Was working', cwd: '/d', state: 'working' }], { state: 'unreachable' });
     const { workspaces } = sidebarWorkspaces([off], none);
     expect(workspaces[0].rows[0].mark).toBe('detached');
     expect(workspaces[0].activity).toEqual({ needsYou: 0, working: 0 });
+  });
+});
+
+describe('sessionTitle', () => {
+  it('is the title, else the folder’s name, else “Untitled session”', () => {
+    expect(sessionTitle({ title: ' Fix ', cwd: '/home/me/shop' })).toBe('Fix');
+    expect(sessionTitle({ title: ' ', cwd: '/home/me/shop/' })).toBe('shop');
+    expect(sessionTitle({ title: '' })).toBe('Untitled session');
   });
 });
 

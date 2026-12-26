@@ -1,7 +1,6 @@
 import { act, renderHook } from '@testing-library/react-native';
 
-import { appSceneFailures, createSceneFailures, useSceneFailures } from '../sceneFailures';
-import { forgetSceneFailures } from '../Shell';
+import { appSceneFailures, createSceneFailures, forgetSceneFailures, useSceneFailures } from '../sceneFailures';
 
 describe('scene failures', () => {
   it('keeps a failed scene off, tells its listeners once, and forgets on a new session', () => {
@@ -36,7 +35,7 @@ describe('scene failures', () => {
     expect(result.current.failed('rain')).toBe(true);
   });
 
-  it('the app’s store lasts the app session, shared by every shell, and the shell’s forgetSceneFailures starts a new one', async () => {
+  it('the app’s store lasts the app session, shared by every shell, and forgetSceneFailures starts a new one', async () => {
     const { result } = await renderHook(() => useSceneFailures());
     await act(async () => result.current.fail('aurora'));
     expect(appSceneFailures().has('aurora')).toBe(true);

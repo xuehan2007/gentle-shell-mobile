@@ -1,7 +1,7 @@
 import { act } from '@testing-library/react-native';
 import { createGestureController, type GestureController } from 'react-native-gesture-handler/jest-utils';
 
-import { dragPhase, type DragPhase, LONG_PRESS_MS } from '../ui/drag';
+import { LONG_PRESS_MS, TOUCH_SLOP } from '../ui/drag';
 
 type Element = { props: Record<string, unknown>; parent?: Element | null };
 type Point = { x: number; y: number };
@@ -9,26 +9,36 @@ type Point = { x: number; y: number };
 const ORIGIN = 100;
 
 type Resolved = { handlerType: string; enabled: boolean | undefined };
+type Recognizer = GestureController & { config: { activateAfterLongPress?: number; minDist?: number; maxDist?: number } };
 
-function gesturesOf(target: Element): { pan?: GestureController; tap?: GestureController } {
+const { findGesture } = jest.requireActual<{ findGesture(tag: number): Pick<Recognizer, 'config'> | undefined }>(
+  'react-native-gesture-handler/lib/module/handlers/handlersRegistry',
+);
+
+function gesturesOf(target: Element): { pan?: Recognizer; tap?: Recognizer } {
   let node: Element | null | undefined = target;
   while (node && !Array.isArray(node.props?.handlerTags)) node = node.parent;
   if (!node) throw new Error(`no gesture detector holds ${String(target.props?.testID)}`);
-  const found: { pan?: GestureController; tap?: GestureController } = {};
+  const found: { pan?: Recognizer; tap?: Recognizer } = {};
   for (const tag of node.props.handlerTags as number[]) {
     const controller: GestureController = createGestureController({ handlerTag: tag, detectorCallbacks: {} } as never) as unknown as GestureController;
     const data = (controller as unknown as { resolveHandlerData(): Resolved }).resolveHandlerData();
     if (data.enabled === false) continue;
-    if (data.handlerType === 'PanGestureHandler') found.pan = controller;
-    else if (data.handlerType === 'TapGestureHandler') found.tap = controller;
+    const shipped = findGesture(tag);
+    if (!shipped) throw new Error(`gesture ${tag} is not registered`);
+    const recognizer = Object.assign(controller, { config: shipped.config });
+    if (data.handlerType === 'PanGestureHandler') found.pan = recognizer;
+    else if (data.handlerType === 'TapGestureHandler') found.tap = recognizer;
   }
   return found;
 }
 
+/** A finger on the native side: when a gesture begins, activates or fails comes from the shipped gesture's own config. */
 export function finger(target: Element, local: Point = { x: 4, y: 4 }) {
   const { pan, tap } = gesturesOf(target);
-  let phase: DragPhase = 'idle';
+  let panning: 'idle' | 'pressing' | 'dragging' = 'idle';
   let tapping = false;
+  let held = 0;
   let at = { dx: 0, dy: 0 };
   const event = () => ({
     x: local.x + at.dx,
@@ -44,10 +54,18 @@ export function finger(target: Element, local: Point = { x: 4, y: 4 }) {
       step();
     });
   };
+  const activate = () =>
+    run(() => {
+      panning = 'dragging';
+      pan?.activate(event());
+      if (tapping) tap?.cancel(event());
+      tapping = false;
+    });
   return {
     async down() {
       at = { dx: 0, dy: 0 };
-      phase = dragPhase('idle', { type: 'down' });
+      held = 0;
+      panning = pan ? 'pressing' : 'idle';
       tapping = !!tap;
       await run(() => {
         pan?.begin(event());
@@ -58,38 +76,44 @@ export function finger(target: Element, local: Point = { x: 4, y: 4 }) {
       await act(async () => {
         jest.advanceTimersByTime(ms);
       });
-      if (phase !== 'pressing' || ms < LONG_PRESS_MS || !pan) return;
-      phase = dragPhase(phase, { type: 'armed' });
-      await run(() => {
-        pan.activate(event());
-        if (tapping) tap?.cancel(event());
-        tapping = false;
-      });
+      held += ms;
+      const longPress = pan?.config.activateAfterLongPress;
+      if (panning === 'pressing' && longPress !== undefined && held >= longPress) await activate();
     },
     async moveTo(dx: number, dy: number) {
       at = { dx, dy };
-      const was = phase;
-      phase = dragPhase(phase, { type: 'move', dx, dy });
-      if (phase === 'dragging') return run(() => pan?.update(event()));
-      if (phase === 'scrolling' && was === 'pressing') {
-        // A move before the long press: the scroll's; the item's gestures fail.
-        await run(() => {
-          pan?.fail(event());
-          if (tapping) tap?.fail(event());
+      const moved = Math.hypot(dx, dy);
+      if (panning === 'pressing' && pan?.config.activateAfterLongPress === undefined && moved >= (pan?.config.minDist ?? TOUCH_SLOP)) await activate();
+      await run(() => {
+        if (panning === 'dragging') pan?.update(event());
+        // Moved before the long press: the native pan fails and the scroll takes the touch.
+        if (panning === 'pressing' && pan?.config.activateAfterLongPress !== undefined && moved > TOUCH_SLOP) {
+          pan.fail(event());
+          panning = 'idle';
+        }
+        if (tapping && moved > (tap?.config.maxDist ?? Infinity)) {
+          tap?.fail(event());
           tapping = false;
-        });
-      }
+        }
+      });
     },
     async up() {
-      const was = phase;
-      phase = dragPhase(phase, { type: 'up' });
       await run(() => {
-        if (was === 'dragging') pan?.end(event());
-        else if (was === 'pressing') pan?.fail(event());
-        if (tapping && was === 'pressing') {
+        if (panning === 'dragging') pan?.end(event());
+        else if (panning === 'pressing') pan?.fail(event());
+        panning = 'idle';
+        if (tapping) {
           tap?.activate(event());
           tap?.end(event());
         }
+        tapping = false;
+      });
+    },
+    async cancel() {
+      await run(() => {
+        if (panning !== 'idle') pan?.cancel(event());
+        if (tapping) tap?.cancel(event());
+        panning = 'idle';
         tapping = false;
       });
     },

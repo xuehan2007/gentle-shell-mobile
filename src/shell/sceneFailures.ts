@@ -44,3 +44,7 @@ export function useSceneFailures(store: SceneFailures = appSceneFailures()): { f
   const fail = useCallback((scene: string) => store.add(scene), [store]);
   return { failed: store.has, fail };
 }
+
+export function forgetSceneFailures(): void {
+  appSceneFailures().clear();
+}

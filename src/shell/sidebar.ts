@@ -92,9 +92,25 @@ export function folderName(path: string): string {
   return parts[parts.length - 1] ?? path;
 }
 
+/** A session's title, else its folder's name. */
+export function sessionTitle({ title, cwd }: Pick<SessionEntry, 'title' | 'cwd'>): string {
+  return title.trim() || (cwd ? folderName(cwd) : '') || t('native.session.untitled');
+}
+
+/** Each folder's name; folders that share one get as many parents before it as tell them apart. */
+function distinctNames(roots: readonly string[]): string[] {
+  const parts = roots.map((root) => root.split(/[\\/]/).filter(Boolean));
+  const tail = (i: number, depth: number) => parts[i].slice(-depth).join('/');
+  return roots.map((root, i) => {
+    let depth = 1;
+    while (depth < parts[i].length && roots.some((_, j) => j !== i && tail(j, depth) === tail(i, depth))) depth++;
+    return tail(i, depth) || folderName(root);
+  });
+}
+
 /**
  * `names`: the names given to workspaces in the palette, by key (state/layout.ts); the folder's
- * name otherwise.
+ * name otherwise (`distinctNames`).
  */
 export function sidebarWorkspaces(machines: readonly MachineView[], tabs: TabsState, names?: Readonly<Record<string, string>>, remembered?: Remembered): Workspaces {
   const workspaces: WorkspaceData[] = [];
@@ -136,16 +152,16 @@ export function sidebarWorkspaces(machines: readonly MachineView[], tabs: TabsSt
       if (placed === 'elsewhere') other.push(row(sessions[i], false));
       else groups[placed.workspace].push(row(sessions[i], false));
     });
-    roots.forEach((root, i) => {
-      const rows = groups[i];
-      if (!rows.length && !kept.has(root)) return;
+    const listed = roots.map((root, i) => ({ root, rows: groups[i] })).filter(({ root, rows }) => rows.length || kept.has(root));
+    const folderNames = distinctNames(listed.map(({ root }) => root));
+    listed.forEach(({ root, rows }, i) => {
       const key = `${machine.id}:${root}`;
       workspaces.push({
         key,
         machineId: machine.id,
         machineName: machine.name,
         root,
-        name: names?.[key] || folderName(root),
+        name: names?.[key] || folderNames[i],
         rows,
         activity: {
           needsYou: rows.filter((r) => r.mark === 'needs').length,
@@ -271,9 +287,9 @@ export function searchSidebar(query: string, lists: Workspaces, machineRows: Mac
   if (!needle) return { ...lists, searching: false, machines: machineRows, bots, noMatch: false };
   const found = (text: string) => text.toLowerCase().includes(needle);
   const workspaces = lists.workspaces
-    .map((w) => (found(w.name) ? w : { ...w, rows: w.rows.filter((r) => found(r.session.title)) }))
+    .map((w) => (found(w.name) ? w : { ...w, rows: w.rows.filter((r) => found(sessionTitle(r.session))) }))
     .filter((w) => w.rows.length > 0);
-  const other = lists.other.filter((r) => found(r.session.title));
+  const other = lists.other.filter((r) => found(sessionTitle(r.session)));
   const listedMachines = machineRows.filter((m) => found(m.name) || machines.find((v) => v.machine.id === m.id)?.sessions.some((s) => found(s.title)));
   const listedBots = bots.map((g) => ({ ...g, bots: g.bots.filter((b) => found(b.name)) })).filter((g) => g.bots.length > 0);
   const noMatch = !workspaces.length && !other.length && !listedMachines.length && !listedBots.length;

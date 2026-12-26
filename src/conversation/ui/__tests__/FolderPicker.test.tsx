@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { ScrollView } from 'react-native';
 
 import { fakeRelay, pump } from '../../../testing/relayHarness';
 import { FolderPicker } from '../FolderPicker';
@@ -68,6 +69,39 @@ describe('FolderPicker', () => {
     await pump();
 
     expect(screen.getByTestId('folder-list').props.nestedScrollEnabled).toBe(true);
+  });
+
+  it('starts in the folder given', async () => {
+    const relay = fakeRelay({ folders: FOLDERS, home: '/home/me' });
+    await pump();
+    await render(<FolderPicker relay={relay.client} machineName="Workstation" start="/home/me/shop" onOpened={() => undefined} />);
+    await pump();
+    expect(relay.sent('browse').map((m) => m.path)).toEqual(['/home/me/shop']);
+    expect(screen.getByLabelText('Open a session in shop')).toBeTruthy();
+  });
+
+  it('falls back to ~ when the folder given can’t be read', async () => {
+    const browse = jest.fn(async (path: string) => {
+      if (path !== '~') throw new Error('no such folder');
+      return { path: '/home/me', entries: FOLDERS['/home/me'] };
+    });
+    await render(<FolderPicker relay={{ browse, open: async () => 's' }} machineName="Workstation" start="/gone" onOpened={() => undefined} />);
+    await pump();
+    expect(browse.mock.calls).toEqual([['/gone'], ['~']]);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByLabelText('Open a session in me')).toBeTruthy();
+  });
+
+  it('keeps the current folder of a deep path in view: the path scrolls to its end as it changes', async () => {
+    const toEnd = jest.spyOn(ScrollView.prototype as unknown as { scrollToEnd(o?: object): void }, 'scrollToEnd');
+    const relay = fakeRelay({ folders: FOLDERS, home: '/home/me' });
+    await pump();
+    await render(<FolderPicker relay={relay.client} machineName="Workstation" onOpened={() => undefined} />);
+    await pump();
+    toEnd.mockClear();
+    await fireEvent(screen.getByTestId('folder-path'), 'contentSizeChange', 900, 30);
+    expect(toEnd).toHaveBeenCalledTimes(1);
+    toEnd.mockRestore();
   });
 
   it("says why it couldn't read a folder", async () => {

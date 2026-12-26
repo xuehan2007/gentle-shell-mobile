@@ -242,7 +242,12 @@ xcrun simctl launch booted com.gentlemobile.app
   the queue to the page; `registry.ts` keeps following a shell after its
   screen closes, since the host lets one connection control it). The page
   (`page.ts`) is a thin xterm.js shell in `react-native-webview`, bundled
-  from `assets/terminal/` (see its README; no CDN). Screens in `ui/`.
+  from `assets/terminal/` (see its README; no CDN). Screens in `ui/`: the
+  full-screen terminal's strip names "<folder> · <machine>" once attached
+  (`~` for the home folder), its status otherwise; the Terminals list's
+  "New terminal in <folder>" opens in the shown session's folder when that
+  session is on the same machine, else in `~`, and a listed shell is only
+  ever attached.
 - `src/files/`: read-only files: `view.ts` (the viewer's guards: binary,
   empty, a read cut at 512 KiB, 5,000 lines), the browser and the viewer
   (markdown through `src/markdown`).
@@ -319,8 +324,12 @@ bottom tab bar.
     confirmation). Closing a tab never ends its agent.
   - The shown tab: the session's conversation (`src/screens/
     SessionScreen.tsx`), or the new tab (`src/screens/NewSessionScreen.tsx`:
-    this app's own mark, the machine, a first message that waits in the new
-    session's composer, the folder).
+    the title on one line, the machine, a first message that waits in the
+    new session's composer, the folder). Asked for beside a shown session
+    ("+", Agent at the wide sidebar's foot, New agent tab) it starts on
+    that session's machine and folder, and for a remembered workspace with
+    no sessions in its folder; a folder that can't be read, another machine
+    picked, a machine's own "+" and the home start at `~`.
   - `Drawer.tsx`: both drawers open by a swipe in from the screen's edge
     or a sideways swipe on the title bar (rightward: the left drawer,
     leftward: the right one; away from Android's edge back gesture), and
@@ -328,8 +337,11 @@ bottom tab bar.
     and Reanimated; no gesture library).
   - The left drawer, `Sidebar.tsx` (sidebars/): Workspaces (every folder a
     machine's sessions run in, its open tabs first, then its other sessions,
-    each with its state), Other folders (sessions whose server didn't say
-    where they run), Machines (connection dot, session count, address, "via
+    each with its state; folders of the same name on one machine carry
+    their parent, "me/shop" and "srv/shop", unless the user named them; a
+    session without a title takes its folder's name; the machine's name
+    shortens before the folder's or the title's), Other folders (sessions
+    whose server didn't say where they run), Machines (connection dot, session count, address, "via
     <host>", the machines its host lists that this phone can't reach, its
     tools, Rename, Remove; "+" offers "Scan a QR code" and "Enter an
     address" (Remote access)) and "Bots ·
@@ -1051,8 +1063,12 @@ the alternative, and the page says so.
   Whisper models; Parakeet detects the language by itself.
 - The text appears after speaking, not live: tap the mic,
   speak (up to 5 minutes), tap again; "Transcribing…" shows until the text
-  is in the draft. Send waits until then. Cancel, Esc, leaving the composer
-  and the background stop it, and nothing is written afterwards.
+  is in the draft. Send waits until then. Cancel, Esc and leaving the
+  composer discard it, and nothing is written afterwards.
+- Leaving the app stops the microphone at once and keeps the recording;
+  coming back transcribes it into the draft. A transcription under way
+  stops and starts again on return. Nothing is recorded or written while
+  away (`src/voice/local/localDictation.ts`).
 - While dictating, the composer draws the voice as a
   live waveform with the elapsed time, and a soft wave while transcribing
   (`src/conversation/ui/composer/VoiceWaveform.tsx`); it stands still with

@@ -24,8 +24,8 @@ object WebPushDecrypt {
   /** The largest body taken: the server's one 4096-byte record and its header, with room to spare. */
   const val MAX_BODY = 8192
   const val MAX_PAYLOAD = 4096
+  const val SALT = 16
 
-  private const val SALT = 16
   private const val HEADER = SALT + 4 + 1
   private const val KEY = 65
   private const val TAG = 16

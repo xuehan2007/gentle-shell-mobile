@@ -31,6 +31,14 @@ class PushReceiver : MessagingReceiver() {
     val keys = PushKeys.load(context) ?: return
     val plain = WebPushDecrypt.decrypt(message, keys.privateKey, keys.publicKey, keys.auth) ?: return
     val payload = PushPayload.parse(plain) ?: return
+    val id = PushReplays.idOf(message)
+    if (store.wasHandled(id)) return
+    deliver(context, payload, store)
+    // Marked last: the distributor delivers again what the process died handling.
+    store.markHandled(id)
+  }
+
+  private fun deliver(context: Context, payload: PushPayload, store: PushStore) {
     try {
       LiveNotifier.fromPush(context, payload, store)?.let { GentleUnifiedPushModule.emit("onLivePush", mapOf("key" to it)) }
     } catch (_: Exception) {

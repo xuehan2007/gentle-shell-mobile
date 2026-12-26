@@ -9,7 +9,7 @@ import { alpha, colors, type } from '../theme';
 import { themed, useTheme } from '../theme/store';
 import { Ico } from '../ui/Lucide';
 import { initials, markHue } from './mark';
-import { lastUnopened, sidebarWorkspaces, type SessionRowData, type WorkspaceData } from './sidebar';
+import { lastUnopened, sessionTitle, sidebarWorkspaces, type SessionRowData, type WorkspaceData } from './sidebar';
 import { WorkspaceAddMenu } from './SidebarMenus';
 import { deletable } from './WorkspaceMenu';
 import { useWorkspaceNamesHere } from './workspaceNames';
@@ -93,7 +93,7 @@ export function CompactSidebar({ onExpand, onSwitch, onOpen, onTabMenu, onNewIn,
                 <Text style={[styles.glyph, { color: hue }]}>{initials(w.name, 2)}</Text>
               </Pressable>
               {open.map((row, i) => {
-                const title = row.session.title.trim() || t('native.session.untitled');
+                const title = sessionTitle(row.session);
                 const color = tone(row);
                 return (
                   <Pressable

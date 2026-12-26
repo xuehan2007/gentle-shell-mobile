@@ -1,7 +1,7 @@
 import type { DictationNotice, DictationSink, DictationState } from '../dictation';
 import type { ModelStore, SelectedModel } from '../models/store';
 import type { DictationRecorder, EndReason } from './recorder';
-import { ModelLoadError, type SpeechSession, type Transcriber } from './transcriber';
+import { ModelLoadError, type LoadableModel, type SpeechSession, type Transcriber } from './transcriber';
 
 export interface LocalDictationOptions {
   recorder: DictationRecorder;
@@ -12,6 +12,8 @@ export interface LocalDictationOptions {
   onLevel(level: number): void;
   onNoModel(): void;
 }
+
+type Outcome = { text: string } | { notice: DictationNotice };
 
 const SILENT_PEAK = 0.005;
 const RETURN_MS = 1_000;
@@ -36,6 +38,7 @@ export class LocalDictation {
   private returned: () => void = () => undefined;
   private microphone: Promise<unknown> = Promise.resolve();
   private subscriptions: { remove(): void }[] = [];
+  private model: LoadableModel | null = null;
   private speech: SpeechSession | null = null;
 
   constructor(private readonly options: LocalDictationOptions) {}
@@ -51,7 +54,7 @@ export class LocalDictation {
   }
 
   stop(): void {
-    if (this.current === 'listening' && this.speech) void this.transcribe(this.speech);
+    if (this.current === 'listening' && this.model) void this.transcribe(this.model);
   }
 
   cancel(): void {
@@ -63,7 +66,10 @@ export class LocalDictation {
   leave(): void {
     this.away = true;
     // Android pauses the app while the permission dialog shows, so only the answer can tell.
-    if (!this.asking) this.cancel();
+    if (this.asking) return;
+    if (this.current === 'starting') return this.cancel();
+    this.stop();
+    this.endSpeech();
   }
 
   enter(): void {
@@ -86,6 +92,11 @@ export class LocalDictation {
     this.unsubscribe();
     if (this.capturing) this.microphone = this.options.recorder.abort().catch(() => undefined);
     this.capturing = false;
+    this.endSpeech();
+    this.returned();
+  }
+
+  private endSpeech(): void {
     this.speech?.end();
     this.speech = null;
   }
@@ -108,6 +119,16 @@ export class LocalDictation {
     });
     // Android pauses timers in the background, so coming back late can end the wait instead.
     return !this.away && Date.now() < deadline;
+  }
+
+  private awayDuring(id: number): boolean {
+    return this.away && id === this.session;
+  }
+
+  private returnOrClose(): Promise<void> {
+    return new Promise((resolve) => {
+      this.returned = resolve;
+    });
   }
 
   private async start(): Promise<void> {
@@ -161,7 +182,8 @@ export class LocalDictation {
   }
 
   private listen(id: number, transcriber: LocalDictationOptions['transcriber'], { model, path }: SelectedModel): void {
-    const speech = transcriber.open({ id: model.id, engine: model.engine, path });
+    this.model = { id: model.id, engine: model.engine, path };
+    const speech = transcriber.open(this.model);
     this.speech = speech;
     this.set('listening');
     speech.ready.catch(() => {
@@ -174,9 +196,9 @@ export class LocalDictation {
     else this.stop();
   }
 
-  private async transcribe(speech: SpeechSession): Promise<void> {
+  private async transcribe(model: LoadableModel): Promise<void> {
     const id = this.session;
-    const { recorder, language, sink } = this.options;
+    const { recorder, sink } = this.options;
     this.capturing = false;
     this.unsubscribe();
     const stopped = recorder.stop();
@@ -184,19 +206,16 @@ export class LocalDictation {
     this.set('transcribing');
 
     const outcome = await stopped.then(
-      async (recording): Promise<{ text: string } | { notice: DictationNotice }> => {
+      async ({ uri, peak }): Promise<Outcome> => {
         try {
-          if (id !== this.session || recording.peak < SILENT_PEAK) return { text: '' };
-          const text = await speech.transcribe(recording.uri, await language());
-          return text === null ? { notice: 'failed' } : { text };
-        } catch (error) {
-          return { notice: error instanceof ModelLoadError ? 'voice-model-failed' : 'failed' };
+          return peak < SILENT_PEAK ? { text: '' } : await this.textOf(uri, model, id);
         } finally {
-          recorder.discard(recording.uri);
+          recorder.discard(uri);
         }
       },
-      (error: unknown) => ({ notice: recorderNotice(error) }),
+      (error: unknown): Outcome => ({ notice: recorderNotice(error) }),
     );
+    while (this.awayDuring(id)) await this.returnOrClose();
     if (id !== this.session) return;
     if ('notice' in outcome) return this.refuse(outcome.notice);
     if (!outcome.text) return this.refuse('no-speech');
@@ -204,5 +223,25 @@ export class LocalDictation {
     sink.done(outcome.text);
     sink.notice(null);
     this.set('idle');
+  }
+
+  private async textOf(uri: string, model: LoadableModel, id: number): Promise<Outcome> {
+    for (;;) {
+      while (this.awayDuring(id)) await this.returnOrClose();
+      if (id !== this.session) return { text: '' };
+      const speech = (this.speech ??= this.options.transcriber.open(model));
+      const outcome = await this.attempt(speech, uri);
+      const leftMeanwhile = this.speech !== speech;
+      if ('text' in outcome || !leftMeanwhile) return outcome;
+    }
+  }
+
+  private async attempt(speech: SpeechSession, uri: string): Promise<Outcome> {
+    try {
+      const text = await speech.transcribe(uri, await this.options.language());
+      return text === null ? { notice: 'failed' } : { text };
+    } catch (error) {
+      return { notice: error instanceof ModelLoadError ? 'voice-model-failed' : 'failed' };
+    }
   }
 }

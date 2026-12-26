@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useT } from '../../i18n';
@@ -15,6 +15,8 @@ import { themed, useTheme } from '../../theme/store';
 export interface FolderPickerProps {
   relay: Pick<RelayClient, 'browse' | 'open'>;
   machineName: string;
+  /** The folder it starts in; `~` when none, or when it can't be read. */
+  start?: string;
   onOpened(sessionId: string, cwd: string): void;
 }
 
@@ -27,7 +29,7 @@ interface BrowseState {
 
 const byName = (a: FolderEntry, b: FolderEntry) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
 
-export function FolderPicker({ relay, machineName, onOpened }: FolderPickerProps) {
+export function FolderPicker({ relay, machineName, start = '~', onOpened }: FolderPickerProps) {
   useTheme();
   const t = useT();
   const [pick, setPick] = useState<BrowseState>({ path: null, entries: null, loading: true, error: '' });
@@ -35,9 +37,11 @@ export function FolderPicker({ relay, machineName, onOpened }: FolderPickerProps
   const [openError, setOpenError] = useState('');
   // The last browse asked for: an older answer is dropped.
   const seq = useRef(0);
+  const crumbs = useRef<ComponentRef<typeof ScrollView>>(null);
+  const showCurrent = () => crumbs.current?.scrollToEnd({ animated: false });
 
   const browse = useCallback(
-    async (path: string) => {
+    async (path: string, otherwise?: string): Promise<void> => {
       const mine = ++seq.current;
       setPick((p) => ({ ...p, loading: true, error: '' }));
       try {
@@ -46,19 +50,22 @@ export function FolderPicker({ relay, machineName, onOpened }: FolderPickerProps
         setPick({ path: folder.path, entries: folder.entries, loading: false, error: '' });
       } catch (error) {
         if (mine !== seq.current) return;
+        if (otherwise) return browse(otherwise);
         setPick((p) => ({ ...p, loading: false, error: error instanceof Error ? error.message : String(error) }));
       }
     },
     [relay],
   );
 
+  const begin = useCallback(() => browse(start, start === '~' ? undefined : '~'), [browse, start]);
+
   useEffect(() => {
-    void browse('~');
+    void begin();
     const asked = seq;
     return () => {
       asked.current++; // what is still on its way is dropped
     };
-  }, [browse]);
+  }, [begin]);
 
   const open = async () => {
     if (!pick.path || pick.loading || opening) return;
@@ -83,7 +90,16 @@ export function FolderPicker({ relay, machineName, onOpened }: FolderPickerProps
     <View style={styles.wrap}>
       <Text style={[common.eyebrow, styles.label]}>{t('bots.new.folder', machineName)}</Text>
       <View style={styles.where}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.crumbs} style={styles.crumbScroll}>
+        <ScrollView
+          ref={crumbs}
+          testID="folder-path"
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          onContentSizeChange={showCurrent}
+          onLayout={showCurrent}
+          contentContainerStyle={styles.crumbs}
+          style={styles.crumbScroll}
+        >
           {pick.path ? (
             breadcrumb(pick.path).map((crumb, i, all) => (
               <View key={crumb.path} style={styles.crumbItem}>
@@ -100,7 +116,7 @@ export function FolderPicker({ relay, machineName, onOpened }: FolderPickerProps
               </View>
             ))
           ) : (
-            <Text style={styles.crumb}>~</Text>
+            <Text style={styles.crumb}>{start}</Text>
           )}
         </ScrollView>
         <Pressable
@@ -125,7 +141,7 @@ export function FolderPicker({ relay, machineName, onOpened }: FolderPickerProps
         ) : pick.error ? (
           <View style={styles.errorBox}>
             <Text accessibilityRole="alert" style={styles.error}>{t('native.folder.read_failed', { error: pick.error })}</Text>
-            <Button label={t('session.view.try_again')} onPress={() => void browse(pick.path ?? '~')} />
+            <Button label={t('session.view.try_again')} onPress={() => void (pick.path ? browse(pick.path) : begin())} />
           </View>
         ) : entries.length ? (
           entries.map((entry) =>

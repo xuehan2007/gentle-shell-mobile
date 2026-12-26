@@ -1,14 +1,13 @@
 // The new tab: what the desktop's fresh agent tab shows (the welcome's
 // layout, crates/app/src/features/welcome/view.rs: a mark, a heading, a
-// line, then the work), without its banner or wordmark: this app's own
-// neutral mark and version, then the machine (option rows, ui.rs
+// line, then the work), without its banner or wordmark and kept compact:
+// the icon beside the title, then the machine (option rows, ui.rs
 // `option_row`), the first message in a composer card
 // ("What are we cooking?", composer.rs) and the folder (the
 // conversation's folder picker). "Open here" starts the session there and
 // shows it as a tab, the first message waiting in its composer. Opened from
 // the home (home/Home.tsx), its Home button goes back there.
 
-import Constants from 'expo-constants';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -25,12 +24,14 @@ import { themed, useTheme } from '../theme/store';
 
 export interface NewSessionScreenProps {
   machineId?: string;
+  /** The folder it starts in on `machineId`; `~` when none, and on any other machine. */
+  cwd?: string;
   onOpened(machineId: string, sessionId: string, cwd: string, text: string): void;
   onAddMachine?: () => void;
   onHome?: () => void;
 }
 
-export function NewSessionScreen({ machineId, onOpened, onAddMachine, onHome }: NewSessionScreenProps) {
+export function NewSessionScreen({ machineId, cwd, onOpened, onAddMachine, onHome }: NewSessionScreenProps) {
   useTheme();
   const t = useT();
   const fleet = useFleet();
@@ -40,7 +41,6 @@ export function NewSessionScreen({ machineId, onOpened, onAddMachine, onHome }: 
   const chosen =
     machines.find((m) => m.machine.id === picked && m.state === 'connected') ?? (picked ? undefined : machines.find((m) => m.state === 'connected'));
   const client = chosen ? fleet.client(chosen.machine.id) : undefined;
-  const version = Constants.expoConfig?.version ?? '';
 
   return (
     <View style={sessionSurface}>
@@ -51,15 +51,14 @@ export function NewSessionScreen({ machineId, onOpened, onAddMachine, onHome }: 
             <Text style={styles.homeText}>{t('native.home.title')}</Text>
           </Pressable>
         ) : null}
-        <View style={styles.hero}>
-          <View style={styles.mark} accessibilityElementsHidden importantForAccessibility="no">
-            <Ico name="square-terminal" color={colors.petal} size={26} strokeWidth={1.75} />
+        <View style={styles.head}>
+          <View testID="new-session-title" style={styles.title}>
+            <Ico name="square-terminal" color={colors.petal} size={18} strokeWidth={1.75} />
+            <Text accessibilityRole="header" style={styles.heading}>
+              {t('sessions.new')}
+            </Text>
           </View>
-          <Text accessibilityRole="header" style={styles.heading}>
-            {t('sessions.new')}
-          </Text>
           <Text style={styles.line}>{t('native.new_session.line')}</Text>
-          {version ? <Text style={styles.version}>{`v${version}`}</Text> : null}
         </View>
 
         {machines.length === 0 ? (
@@ -123,6 +122,7 @@ export function NewSessionScreen({ machineId, onOpened, onAddMachine, onHome }: 
                 key={chosen.machine.id}
                 relay={client}
                 machineName={chosen.machine.name}
+                start={chosen.machine.id === machineId ? cwd : undefined}
                 onOpened={(sessionId, cwd) => onOpened(chosen.machine.id, sessionId, cwd, text.trim())}
               />
             </View>
@@ -137,21 +137,10 @@ const styles = themed(() => StyleSheet.create({
   content: { paddingHorizontal: space.section, paddingBottom: space.section, gap: space.gap, maxWidth: 560, width: '100%', alignSelf: 'center' },
   home: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, minHeight: 32, paddingHorizontal: space.gap, marginTop: space.gap, borderRadius: radius.row },
   homeText: { color: colors.muted, fontSize: type.tab },
-  hero: { alignItems: 'center', gap: 6, paddingTop: space.section * 2, paddingBottom: space.section },
-  mark: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
-    backgroundColor: colors.well,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: space.gap,
-  },
-  heading: { color: colors.fg, fontSize: 20, fontWeight: '600' },
-  line: { color: colors.muted, fontSize: type.tab + 0.5, textAlign: 'center', lineHeight: 20, maxWidth: 360 },
-  version: { color: colors.faint, fontFamily: type.monoFamily, fontSize: 11, marginTop: 2 },
+  head: { gap: 4, paddingHorizontal: space.gutter, paddingTop: space.inset },
+  title: { flexDirection: 'row', alignItems: 'center', gap: space.gap },
+  heading: { flexShrink: 1, color: colors.fg, fontSize: 17, fontWeight: '600' },
+  line: { color: colors.muted, fontSize: type.tab, lineHeight: 18 },
   label: { paddingHorizontal: space.gutter, paddingTop: space.gap },
   machines: { gap: 2 },
   option: {

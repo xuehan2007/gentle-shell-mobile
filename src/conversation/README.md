@@ -212,6 +212,9 @@ same text again, and gives the controls back.
 
 Html surfaces draw through the renderer an `HtmlRendererProvider`
 (`src/genui/HtmlRenderer.tsx`) gives; the app mounts `src/ui/SandboxedHtml`.
+- An edit waits at most 15 seconds for its outcome, and no longer than the
+  live connection (`surfaces.ts`): then the card says that no answer arrived
+  and offers Retry. A late outcome or a newer version still settles it.
 
 ## The relay client
 
@@ -265,8 +268,9 @@ machine's microphone, not the phone's.
 - The recorder feeds the microphone level to `voice/levels.ts`, which
   `composer/VoiceWaveform.tsx` draws on the UI thread without rendering the
   composer; silence shows a row of quiet dots.
-- The microphone stops when the composer goes away and when the app goes
-  to the background. See "Voice models" in `docs/app.md`.
+- The microphone stops when the composer goes away, which discards the
+  recording, and when the app goes to the background, which keeps it: it is
+  transcribed into the draft on return. See "Voice models" in `docs/app.md`.
 
 ## Header state
 

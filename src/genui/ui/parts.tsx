@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { t, useT, type TextKey } from '../../i18n';
+import { t, type TextKey } from '../../i18n';
 import { alpha, colors, mix, radius, space, type } from '../../theme';
 import { Icon } from '../../ui/Icon';
 import type { GenUiEvent, OnEvent } from '../events';
@@ -76,13 +76,6 @@ export function ErrorText({ text }: { text: string }) {
       {text}
     </Text>
   );
-}
-
-export function Waiting({ on }: { on: boolean }) {
-  useTheme();
-  const managed = useContext(ManagedSend);
-  const tr = useT();
-  return on && !managed ? <Text style={styles.meta}>{tr('native.genui.waiting')}</Text> : null;
 }
 
 export function Chip({ text, tint = colors.muted, label }: { text: string; tint?: string; label?: string }) {

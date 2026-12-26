@@ -45,7 +45,8 @@ const palette = (action: PaletteAction) => {
 describe('runPaletteAction', () => {
   it('opens a session, a new one, one in a folder, a page and a route', () => {
     expect(palette({ kind: 'session', machineId: 'box', sessionId: 's1', title: 'Fix', cwd: '/repo' })).toEqual([['openSession', 'box', 's1', 'Fix', '/repo']]);
-    expect(palette({ kind: 'newSession', machineId: 'box' })).toEqual([['newSession', 'box']]);
+    expect(palette({ kind: 'newSession', machineId: 'box' })).toEqual([['newSession', 'box', undefined]]);
+    expect(palette({ kind: 'newSession', machineId: 'box', cwd: '/repo' })).toEqual([['newSession', 'box', '/repo']]);
     expect(palette({ kind: 'newSessionIn', machineId: 'box', cwd: '/repo' })).toEqual([['startIn', 'box', '/repo']]);
     expect(palette({ kind: 'newPage' })).toEqual([['openPage']]);
     expect(palette({ kind: 'open', route: { name: 'Files', machineId: 'box' } })).toEqual([['openRoute', { name: 'Files', machineId: 'box' }]]);
@@ -104,8 +105,8 @@ describe('runShortcut', () => {
     expect(press({ kind: 'workspaces' })).toEqual([['setOverlay', { kind: 'palette', category: 'workspaces' }]]);
   });
 
-  it('opens a new tab on the shown machine and closes the shown one', () => {
-    expect(press({ kind: 'newTab' })).toEqual([['newSession', 'box']]);
+  it('opens a new tab on the shown machine, in the shown folder, and closes the shown one', () => {
+    expect(press({ kind: 'newTab' })).toEqual([['newSession', 'box', '/repo']]);
     expect(press({ kind: 'closeTab' })).toEqual([['switchTab'], ['closeTab', 'box:b']]);
     expect(press({ kind: 'closeTab' }, { active: null })).toEqual([]);
   });

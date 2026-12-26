@@ -104,23 +104,66 @@ it('unmounting stops the transcription and deletes the recording', async () => {
   expect(fake.recorder.files.size).toBe(0);
 });
 
-it('the background stops the recording and writes nothing, whichever hears of it first', async () => {
-  const listeners: ((state: string) => void)[] = [];
-  const spy = jest.spyOn(AppState, 'addEventListener').mockImplementation(((_: string, fn: (state: string) => void) => {
-    listeners.push(fn);
-    return { remove: () => undefined };
-  }) as unknown as typeof AppState.addEventListener);
-  try {
-    await transcribing();
-    await act(async () => listeners.forEach((fn) => fn('background')));
-    await answer('late');
+describe('leaving the app', () => {
+  let listeners: ((state: string) => void)[];
+  let spy: jest.SpyInstance;
+  const appGoes = (state: string) => act(async () => listeners.forEach((fn) => fn(state)));
+  beforeEach(() => {
+    listeners = [];
+    spy = jest.spyOn(AppState, 'addEventListener').mockImplementation(((_: string, fn: (state: string) => void) => {
+      listeners.push(fn);
+      return { remove: () => undefined };
+    }) as unknown as typeof AppState.addEventListener);
+  });
+  afterEach(() => spy.mockRestore());
+
+  it('while listening: says it is transcribing, writes nothing while away and the text on return, never sending', async () => {
+    const { onSend } = await mount();
+    await press(MIC);
+    await appGoes('background');
+    expect(fake.recorder.capturing).toBe(false);
+    expect(screen.getByText('Transcribing…')).toBeTruthy();
+    expect(screen.queryByText('Listening…')).toBeNull();
+    expect(screen.queryByText('0:00')).toBeNull();
     expect(input().props.value).toBe('Hello world');
+    expect(fake.speech.jobs).toEqual([]);
+    expect(fake.speech.log.at(-1)).toBe(`release ${BASE}`);
+    await appGoes('active');
+    expect(screen.getByText('Transcribing…')).toBeTruthy();
+    await answer('big');
+    expect(input().props.value).toBe('Hello big world');
+    expect(screen.queryByTestId('dictation-line')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(fake.recorder.files.size).toBe(0);
-    expect(fake.speech.log[fake.speech.log.length - 1]).toBe(`release ${BASE}`);
-  } finally {
-    spy.mockRestore();
-  }
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it('while transcribing: writes nothing while away and the whole text once on return', async () => {
+    await transcribing();
+    await appGoes('background');
+    await answer('late');
+    expect(input().props.value).toBe('Hello world');
+    expect(fake.recorder.files.size).toBe(1);
+    expect(fake.speech.log.at(-1)).toBe(`release ${BASE}`);
+    await appGoes('active');
+    await answer('big');
+    expect(input().props.value).toBe('Hello big world');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(fake.recorder.files.size).toBe(0);
+  });
+
+  it.each([
+    ['the cancel control', async () => press('Cancel dictation')],
+    ['unmounting', async (view: Awaited<ReturnType<typeof mount>>['view']) => act(async () => view.unmount())],
+  ])('%s discards the kept recording', async (_what, discard) => {
+    const { view } = await mount();
+    await press(MIC);
+    await appGoes('background');
+    expect(fake.recorder.files.size).toBe(1);
+    await discard(view);
+    expect(fake.recorder.files.size).toBe(0);
+    expect(fake.speech.jobs).toEqual([]);
+  });
 });
 
 it('says when the model does not load', async () => {

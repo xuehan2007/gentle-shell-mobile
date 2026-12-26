@@ -66,7 +66,7 @@ jobs:
           cd android
           ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64
 
-      - name: Verify upgrade compatibility with v0.1.3-zh.7
+      - name: Verify upgrade compatibility with v0.1.3-zh.8
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -74,9 +74,9 @@ jobs:
           tools="$ANDROID_HOME/build-tools/36.0.0"
           baseline="$RUNNER_TEMP/installed"
           mkdir -p "$baseline"
-          gh release download v0.1.3-zh.7 --repo "$GITHUB_REPOSITORY" -p '*.apk' -D "$baseline"
+          gh release download v0.1.3-zh.8 --repo "$GITHUB_REPOSITORY" -p '*.apk' -D "$baseline"
           (cd "$baseline" && sha256sum -c <<'SUMS'
-          0b5a0e7bd70ed9a149fa7f0fe239d756e56a6f969265a986916bc8d6e742323e  app-arm64-v8a-release.apk
+          99d528c4ea37ebb475684a055539fb0629b769a3f3e6e275e1e25144e2cd7736  app-arm64-v8a-release.apk
           205f19f9b330821f1a5717d118980fd03545f3ec96c15411f0091cd9e401c90e  app-x86_64-release.apk
           SUMS
           )

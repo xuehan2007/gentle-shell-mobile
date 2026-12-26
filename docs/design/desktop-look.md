@@ -226,7 +226,8 @@ dp, followed live (fold, unfold, rotation, Split View, Stage Manager):
   conversation's card and the sidebar lists no open tabs. Its foot has the desktop's Agent and Terminal
   tiles (`sidebars/mod.rs` `new_tab_tiles`, `tab_panel.rs`
   `new_tab_tile`: p 8, gap 6, each 34 high, radius 8, `surface`): Agent
-  opens a new session (the new tab, on the shown machine), Terminal a
+  opens a new session (the new tab, on the shown machine in the shown
+  folder), Terminal a
   floating terminal of the shown machine in the shown folder (dimmed
   when no shown machine opens terminals).
 - The activity rail (`right_sidebar.rs` `render_activity_bar`): a 42 wide
@@ -263,7 +264,8 @@ dp, followed live (fold, unfold, rotation, Split View, Stage Manager):
     as a thumbnail (its icon, its title, 32 high, radius 8, the well) in a
     strip at the bottom of the conversation's card; shown again it
     attaches to the same shell. The title bar's button and Ctrl+` hide the
-    shown card, else show the last minimised one, else open one; the
+    shown card, else show the latest one of the shown machine and folder,
+    else open one there (with no place to open one, the last one); the
     sidebar's Terminal tile and the layout menu open a new one. While it
     shows the resize handles are not there (`render.rs` `covered`).
   - The palette on every size (`palette/view.rs`): the categories as the

@@ -9,7 +9,7 @@ import { colors } from '../../theme/colors';
 import { navigationTheme, stackOptions } from '../../navigation/RootNavigator';
 import { RENDERER_RESTARTS } from '../../ui/SandboxedHtml';
 import { Drawer } from '../Drawer';
-import { forgetSceneFailures } from '../Shell';
+import { forgetSceneFailures } from '../sceneFailures';
 import { marksFleet, mountShell } from '../testShell';
 import { pump } from '../../testing/relayHarness';
 

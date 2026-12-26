@@ -33,6 +33,8 @@ export class TerminalSession {
   private shown = '';
   /** Output of shells this session doesn't know yet, while an open is answered. */
   private early = new Map<string, string[]>();
+  private opened: Promise<void> | null = null;
+  private disposed = false;
   private readonly listeners = new Set<() => void>();
   private readonly stops: (() => void)[];
 
@@ -73,16 +75,24 @@ export class TerminalSession {
   async open(cwd: string, rows: number, cols: number): Promise<void> {
     if (this._state !== 'idle') return;
     this.set('opening');
+    this.opened = this.start(cwd, rows, cols);
+    await this.opened;
+  }
+
+  private async start(cwd: string, rows: number, cols: number): Promise<void> {
     try {
       const terminal = await openTerminal(this.relay, cwd, rows, cols);
-      // Closed or disposed meanwhile (the state moves while this waits).
-      if (this.state !== 'opening') return;
+      if (this.disposed) {
+        await closeTerminal(this.relay, terminal).catch(() => undefined);
+        return;
+      }
       this.terminal = terminal;
       this.resizer.sentAs({ rows, cols });
-      this.set('attached');
+      // The connection may drop between the answer and here: only a detached shell re-attaches.
+      this.set(this.relay.state === 'connected' ? 'attached' : 'detached');
       for (const chunk of this.early.get(terminal) ?? []) this.show(chunk);
     } catch (error) {
-      if (this.state === 'opening') this.fail(error);
+      this.fail(error);
     } finally {
       this.early.clear();
     }
@@ -120,7 +130,9 @@ export class TerminalSession {
     this.resizer.size(rows, cols);
   }
 
+  /** End the shell there; one still opening ends once it has opened. */
   async close(): Promise<void> {
+    if (this._state === 'opening') await this.opened;
     if (!this.terminal) return;
     try {
       await closeTerminal(this.relay, this.terminal);
@@ -131,8 +143,9 @@ export class TerminalSession {
     }
   }
 
-  /** Stop following it (leaving the screen); the shell keeps running. */
+  /** Stop following it (leaving the screen); the shell keeps running, but one still opening ends once it has opened. */
   dispose(): void {
+    this.disposed = true;
     this.resizer.cancel();
     for (const stop of this.stops) stop();
   }

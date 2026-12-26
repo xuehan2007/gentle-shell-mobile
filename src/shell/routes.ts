@@ -1,7 +1,9 @@
 import type { SettingsPageId } from '../screens/settingsPages';
 
 export type ScreenRoute =
-  | { name: 'Terminals'; machineId: string }
+  /** The machine's shells; a new one opens in `cwd` (`~` when none). */
+  | { name: 'Terminals'; machineId: string; cwd?: string }
+  /** A new shell in `cwd`, or `terminal` attached, `cwd` then only naming its folder. */
   | { name: 'Terminal'; machineId: string; terminal?: string; cwd?: string }
   | { name: 'Files'; machineId: string; path?: string }
   | { name: 'File'; machineId: string; path: string }

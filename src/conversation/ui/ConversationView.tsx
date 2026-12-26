@@ -129,7 +129,17 @@ export function ConversationView({ relay, sessionId, title, machineName, session
     board.set(surfaces);
     sends.versions(new Map(surfaces.map((s) => [s.id, s.version])));
   }, [board, sends, surfaces]);
-  useEffect(() => session.onSurfaceOutcome((outcome) => sends.outcome(outcome)), [session, sends]);
+  useEffect(() => {
+    const offOutcome = session.onSurfaceOutcome((outcome) => sends.outcome(outcome));
+    const offView = session.subscribe((now) => {
+      if (now.status !== 'live') sends.detached();
+    });
+    return () => {
+      offOutcome();
+      offView();
+      sends.dispose();
+    };
+  }, [session, sends]);
 
   const now = useNow(1000, working);
   const rate = liveTokPerSec(transcript, now || Date.now());
