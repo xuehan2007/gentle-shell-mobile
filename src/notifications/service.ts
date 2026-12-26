@@ -140,9 +140,21 @@ export class PhoneNotifications {
   }
 
   private fleetChanged(): void {
-    const after = statesOf(this.options.fleet.snapshot().machines);
+    const machines = this.options.fleet.snapshot().machines;
+    const after = statesOf(machines);
     const found = changes(this.before, after);
-    this.before = after;
+    // A machine out of reach (the tunnel dropped, the phone moved networks)
+    // keeps its sessions' last known state, so a turn that ended or asked
+    // while the phone was away still notifies once it is back. Sessions of a
+    // machine that is reachable again and no longer lists them are forgotten.
+    const merged: States = new Map(this.before);
+    for (const key of [...merged.keys()]) {
+      const seen = merged.get(key)!;
+      const machine = machines.find((m) => m.machine.id === seen.machineId);
+      if (machine && machine.state === 'connected' && !after.has(key)) merged.delete(key);
+    }
+    for (const [key, seen] of after) merged.set(key, seen);
+    this.before = merged;
     if (!this.current.enabled) return;
     const shown = this.foreground() ? this.options.tabs.snapshot().active : null;
     for (const { key, seen, change } of found) {

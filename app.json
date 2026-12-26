@@ -3,7 +3,7 @@
     "name": "Gentle Shell",
     "slug": "gentle-shell-mobile",
     "version": "0.1.3",
-    "extra": { "zhRevision": 6 },
+    "extra": { "zhRevision": 7 },
     "orientation": "portrait",
     "scheme": "gentlemobile",
     "icon": "./assets/icon.png",
@@ -27,7 +27,7 @@
     },
     "android": {
       "package": "com.gentlemobile.app",
-      "versionCode": 6,
+      "versionCode": 7,
       "adaptiveIcon": {
         "backgroundColor": "#060407",
         "foregroundImage": "./assets/android-icon-foreground.png",

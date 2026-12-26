@@ -59,15 +59,24 @@ function setup(options: { stored?: string; foreground?: boolean; tabs?: TabsStat
   if (options.stored) void storage.setItem(NOTIFICATIONS_KEY, options.stored);
   const notifier = new FakeNotifier();
   const service = new PhoneNotifications({ fleet, tabs: { snapshot: () => tabs }, storage, notifier, foreground: () => foreground });
-  const set = (a: string, b = 'working') => {
-    snapshot = { machines: [view('m1', 'mac', [{ id: 'a', title: 'Fix', state: a }, { id: 'b', title: 'Docs', state: b }])] };
+  const emit = () => {
     for (const l of [...listeners]) l();
+  };
+  const set = (a: string, b = 'working') => {
+    snapshot = { machines: [{ ...snapshot.machines[0], sessions: [{ id: 'a', title: 'Fix', state: a }, { id: 'b', title: 'Docs', state: b }] }] };
+    emit();
+  };
+  const reach = (state: string) => {
+    snapshot = { machines: snapshot.machines.map((m) => ({ ...m, state })) };
+    emit();
   };
   return {
     service,
     notifier,
     storage,
     set,
+    offline: () => reach('connecting'),
+    online: () => reach('connected'),
     showTab: (next: TabsState) => (tabs = next),
     background: () => (foreground = false),
     emitSame: () => {
@@ -315,5 +324,20 @@ describe('tapping a notification', () => {
     t.notifier.tapped({ machineId: 'gone', sessionId: 'a', title: 'Fix' });
     expect(opened).toEqual([]);
     t.service.stop();
+  });
+
+  it('notifies a change that happened while the machine was out of reach', async () => {
+    const env = setup({ foreground: false });
+    await env.service.start();
+    await env.service.setEnabled(true);
+    env.set('working');
+    env.notifier.presented.length = 0;
+    // The tunnel dropped: the machine is no longer listed as connected.
+    env.offline();
+    env.set('idle');
+    // Back on: the session finished while the phone was away.
+    env.online();
+    env.set('idle');
+    expect(env.notifier.presented.length).toBeGreaterThanOrEqual(1);
   });
 });
