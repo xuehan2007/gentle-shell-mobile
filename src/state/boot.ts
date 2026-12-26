@@ -33,7 +33,11 @@ export async function boot({ transport, storage, notifier }: { transport: RelayT
   const tunnel = await loadTunnel(scoped);
   const routed = demo
     ? transport
-    : withTunnel(transport, { tunnel: () => parseTunnel(tunnel.get()) });
+    : withTunnel(transport, {
+        tunnel: () => parseTunnel(tunnel.get()),
+        lanHosts: (host, port) =>
+          store.machines.find((m) => m.host === host && m.port === port)?.lan ?? [],
+      });
   const fleet = new Fleet({ store, transport: routed });
   fleet.start();
   const notifications = new PhoneNotifications({ fleet, tabs, storage: scoped, notifier: notifier ?? expoNotifier() });

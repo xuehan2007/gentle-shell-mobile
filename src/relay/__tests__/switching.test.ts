@@ -156,4 +156,42 @@ describe('automatic route switching', () => {
     expect(dialed).toBe(0);
     expect(closed).toBe(true);
   });
+
+  it('tries the LAN address the machine reported before the paired host, and the tunnel last', () => {
+    const dialed: string[] = [];
+    const native: RelayTransport = {
+      connectTailnet(_host, _port, listener) {
+        dialed.push(_host);
+        // Both fail at once: the second falls through to the tunnel.
+        setTimeout(() => listener.onClosed('unreachable'), 0);
+        return { send: () => undefined, close: () => undefined };
+      },
+      connectPaired() {
+        throw new Error('not used');
+      },
+      pair(): never {
+        throw new Error('not used');
+      },
+    };
+    const sockets: ReturnType<typeof fakeSocket>[] = [];
+    const transport = withTunnel(native, {
+      tunnel: () => parseTunnel(LINK),
+      fallbackAfterMs: 10_000,
+      lanHosts: () => ['192.168.43.7'],
+      socket: (url) => {
+        expect(url).toBe(`wss://tunnel.example.com/${'a'.repeat(64)}/ws`);
+        const fake = fakeSocket();
+        sockets.push(fake);
+        return fake.socket as unknown as WebSocket;
+      },
+    });
+    transport.connectTailnet('box', 47471, { onConnected: () => undefined, onMessage: () => undefined, onClosed: () => undefined });
+    return new Promise<void>((resolve) => {
+      setTimeout(() => {
+        expect(dialed).toEqual(['192.168.43.7', 'box']);
+        expect(sockets.length).toBe(1);
+        resolve();
+      }, 20);
+    });
+  });
 });

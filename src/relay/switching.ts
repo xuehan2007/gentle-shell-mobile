@@ -31,6 +31,8 @@ export interface SwitchOptions {
   socket?: SocketFactory;
   /** How long a local dial may take before the tunnel is tried as well. */
   fallbackAfterMs?: number;
+  /** LAN addresses for a machine (learned from its hello), tried before its paired host. */
+  lanHosts?: (host: string, port: number) => readonly string[];
 }
 
 // A local dial that is not answering is given up on quickly: off the LAN
@@ -49,14 +51,20 @@ export function withTunnel(transport: RelayTransport, options: SwitchOptions): R
     new WebSocketConnection(tunnelUrl(tunnel), listener, options.socket);
 
   const relay = (
-    local: (l: RelayListener) => RelayConnection,
+    dial: (host: string, l: RelayListener) => RelayConnection,
+    host: string,
+    port: number,
     listener: RelayListener,
   ): RelayConnection => {
     let current: RelayConnection | null = null;
     let connected = false;
-    let switched = false;
     let closed = false;
+    let generation = 0;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    // The machine's LAN addresses first (its own Wi-Fi or a hotspot it joined),
+    // then the address the phone was paired with (Tailscale or its host name).
+    const candidates = [...new Set([...(options.lanHosts?.(host, port) ?? []), host])];
+    let next = 0;
 
     const clear = () => {
       if (timer !== null) clearTimeout(timer);
@@ -72,54 +80,64 @@ export function withTunnel(transport: RelayTransport, options: SwitchOptions): R
       },
     };
 
-    const listen = (viaTunnel: boolean): RelayListener => ({
+    const switchToTunnel = (): boolean => {
+      const tunnel = options.tunnel();
+      if (closed || !tunnel) return false;
+      const g = ++generation;
+      const old = current;
+      current = dialTunnel(tunnel, listen(g, true));
+      old?.close();
+      return true;
+    };
+
+    const dialNext = (): boolean => {
+      if (next >= candidates.length) return switchToTunnel();
+      const target = candidates[next++];
+      const g = ++generation;
+      const conn = dial(target, listen(g, false));
+      if (g === generation) current = conn;
+      return true;
+    };
+
+    const listen = (g: number, viaTunnel: boolean): RelayListener => ({
       onConnected: (hello) => {
-        if (closed) return;
+        if (closed || g !== generation) return;
         clear();
         connected = true;
-        switched = viaTunnel;
         listener.onConnected(hello);
       },
       onMessage: (message) => {
-        if (!closed) listener.onMessage(message);
+        if (!closed && g === generation) listener.onMessage(message);
       },
       onClosed: (reason) => {
-        if (closed) return;
-        clear();
+        if (closed || g !== generation) return;
         const wasConnected = connected;
         connected = false;
-        // A route that never came up falls through to the tunnel when one is
-        // set; a connection that was up is reported closed, and the client
-        // retries (dialing the local route first again).
-        const tunnel = options.tunnel();
-        if (!wasConnected && !viaTunnel && tunnel) {
-          switched = true;
-          current = dialTunnel(tunnel, listen(true));
-          return;
-        }
+        // A route that never came up tries the next LAN address, then falls
+        // through to the tunnel when one is set; a connection that was up is
+        // reported closed, and the client retries (dialing the local routes
+        // first again).
+        if (!wasConnected && !viaTunnel && dialNext()) return;
         closed = true;
+        clear();
         listener.onClosed(reason);
       },
     });
 
-    current = local(listen(false));
+    dialNext();
     // A local dial that hangs (a phone off the LAN, the machine asleep) would
     // otherwise wait out the native dial's own timeout.
     timer = setTimeout(() => {
       timer = null;
-      const tunnel = options.tunnel();
-      if (!closed && !connected && !switched && tunnel) {
-        current?.close();
-        switched = true;
-        current = dialTunnel(tunnel, listen(true));
-      }
+      if (!closed && !connected) switchToTunnel();
     }, fallbackAfter);
     return proxy;
   };
 
   return {
-    connectTailnet: (host, port, listener) => relay((l) => transport.connectTailnet(host, port, l), listener),
-    connectPaired: (paired: PairedHost, listener) => relay((l) => transport.connectPaired(paired, l), listener),
+    connectTailnet: (host, port, listener) => relay((h, l) => transport.connectTailnet(h, port, l), host, port, listener),
+    connectPaired: (paired: PairedHost, listener) =>
+      relay((h, l) => transport.connectPaired({ ...paired, host: h }, l), paired.host, paired.port, listener),
     pair: (link, deviceName, listener) => transport.pair(link, deviceName, listener),
   };
 }

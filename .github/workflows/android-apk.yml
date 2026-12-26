@@ -66,7 +66,7 @@ jobs:
           cd android
           ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64
 
-      - name: Verify upgrade compatibility with v0.1.3-zh.6
+      - name: Verify upgrade compatibility with v0.1.3-zh.7
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -74,10 +74,10 @@ jobs:
           tools="$ANDROID_HOME/build-tools/36.0.0"
           baseline="$RUNNER_TEMP/installed"
           mkdir -p "$baseline"
-          gh release download v0.1.3-zh.6 --repo "$GITHUB_REPOSITORY" -p '*.apk' -D "$baseline"
+          gh release download v0.1.3-zh.7 --repo "$GITHUB_REPOSITORY" -p '*.apk' -D "$baseline"
           (cd "$baseline" && sha256sum -c <<'SUMS'
-          a11cac7f6a7b122d21adbbba06f4ce442634819e46851212ebbcefd85e56ba8f  app-arm64-v8a-release.apk
-          d3cfae32dbe101096c803db6493a9c5dc485beaa61887a0f68b9967a8ea86fb7  app-x86_64-release.apk
+          0b5a0e7bd70ed9a149fa7f0fe239d756e56a6f969265a986916bc8d6e742323e  app-arm64-v8a-release.apk
+          205f19f9b330821f1a5717d118980fd03545f3ec96c15411f0091cd9e401c90e  app-x86_64-release.apk
           SUMS
           )
           cert() { "$tools/apksigner" verify --print-certs "$1" | awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ { print $NF }'; }

@@ -10,6 +10,8 @@ export interface Machine {
   /** `paired`: reached without Tailscale, over TLS with this phone's key and the host's key pinned. */
   kind?: 'paired';
   fingerprint?: string;
+  /** LAN IPv4 addresses this machine last reported in its hello, tried before the paired host. */
+  lan?: string[];
 }
 
 export interface PairedEntry {
@@ -74,6 +76,10 @@ function readMachines(raw: string | null): Machine[] {
           machine.kind = 'paired';
           machine.fingerprint = m.fingerprint;
         }
+        if (Array.isArray(m.lan)) {
+          const lan = (m.lan as unknown[]).filter((ip): ip is string => typeof ip === 'string' && /^\d{1,3}(?:\.\d{1,3}){3}$/.test(ip));
+          if (lan.length) machine.lan = lan;
+        }
         return machine;
       });
   } catch {
@@ -132,6 +138,16 @@ export class MachineStore {
     const machine: Machine = { id: this.newId(), name: name.trim() || host, host, port, kind: 'paired', fingerprint };
     await this.save([...this.list, machine]);
     return machine;
+  }
+
+  /** Remember the LAN addresses a machine last reported (no-op when unchanged). */
+  async setLan(id: string, lan: readonly string[]): Promise<void> {
+    const machine = this.list.find((m) => m.id === id);
+    if (!machine) return;
+    const next = [...new Set(lan.filter((ip) => /^\d{1,3}(?:\.\d{1,3}){3}$/.test(ip)))];
+    const same = (machine.lan ?? []).length === next.length && (machine.lan ?? []).every((ip, i) => ip === next[i]);
+    if (same) return;
+    await this.save(this.list.map((m) => (m.id === id ? { ...m, lan: next.length ? next : undefined } : m)));
   }
 
   async rename(id: string, name: string): Promise<void> {

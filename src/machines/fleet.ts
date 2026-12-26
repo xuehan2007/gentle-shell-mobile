@@ -151,6 +151,7 @@ export class Fleet {
       const stopState = client.onState((state) => {
         this.listed.delete(client);
         if (state === 'connected') {
+          this.learnLan(machine.id, client.hello);
           client.list().catch(() => undefined);
           if (client.capabilities.host) client.machines().catch(() => undefined);
         }
@@ -174,6 +175,14 @@ export class Fleet {
       client.start();
     }
     this.changed();
+  }
+
+  /** Remember the LAN addresses a machine reports in its hello, so the next dial tries them first. */
+  private learnLan(machineId: string, hello: Record<string, unknown> | null): void {
+    const lan = hello?.lan;
+    if (!Array.isArray(lan)) return;
+    const ips = lan.filter((ip): ip is string => typeof ip === 'string');
+    if (ips.length) this.options.store.setLan(machineId, ips).catch(() => undefined);
   }
 
   private hostList(hostId: string, isHost: boolean, machines: unknown): void {
