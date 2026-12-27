@@ -179,6 +179,7 @@ export class RelayClient implements ToolCore {
   private dialing = false;
   private generation = 0;
   private retryTimer: TimerHandle | null = null;
+  private retryFailures = 0;
   private stopped = true;
   private nextId = 1;
   /** The notify messages, one at a time: their answers and refusals carry no id. */
@@ -467,6 +468,7 @@ export class RelayClient implements ToolCore {
         wasConnected = true;
         this._hello = hello;
         this._closeReason = null;
+        this.retryFailures = 0;
         this.setState('connected');
       },
       onMessage: (message) => {
@@ -487,10 +489,14 @@ export class RelayClient implements ToolCore {
         // A paired machine that no longer lists this phone, or another key at its address, refuses it.
         if (refusal === null && this.fingerprint !== undefined && isPairingRefusal(reason)) refusal = reason;
         this.setState(refusal !== null ? 'refused' : wasConnected ? 'connecting' : 'unreachable');
+        // Back off when the host keeps failing, but retry fast the first few times so a
+        // network switch (Wi-Fi <-> hotspot / VPN off) reconnects promptly.
+        const delay = Math.min(RETRY_MS * 2 ** Math.min(this.retryFailures, 4), 60000);
+        this.retryFailures = Math.min(this.retryFailures + 1, 5);
         this.retryTimer = this.clock.setTimeout(() => {
           this.retryTimer = null;
           this.dial();
-        }, RETRY_MS);
+        }, delay);
       },
     };
     const conn =

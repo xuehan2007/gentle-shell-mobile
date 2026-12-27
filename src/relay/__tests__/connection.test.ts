@@ -2,7 +2,7 @@ import { FakeClock } from '../../testing/fakeClock';
 import { connectedRelay, fakeRelay, flush } from '../../testing/relayHarness';
 
 describe('the connection', () => {
-  it('tries again every 5 s for as long as it runs: unreachable while it fails, connecting after a drop', async () => {
+  it('tries again with backoff for as long as it runs: unreachable while it fails, connecting after a drop', async () => {
     const clock = new FakeClock();
     const relay = fakeRelay({}, { clock });
     relay.host.reachable = false;
@@ -10,10 +10,13 @@ describe('the connection', () => {
     await flush();
     expect(relay.states).toEqual(['connecting', 'unreachable']);
 
-    // A machine that can't be reached stays so while it is tried again, every 5 s.
+    // A machine that can't be reached stays so while it is tried again, backing off
+    // 5 s, 10 s, 20 s, 40 s, then every 60 s.
+    const delays = [5000, 10000, 20000, 40000, 60000, 60000];
     for (let attempt = 0; attempt < 6; attempt++) {
       const before = dials();
-      clock.advance(4999);
+      const delay = delays[attempt];
+      clock.advance(delay - 1);
       await flush();
       expect(dials()).toBe(before);
       clock.advance(1);
@@ -24,7 +27,7 @@ describe('the connection', () => {
     expect(relay.states).toEqual(['connecting', 'unreachable']);
 
     relay.host.reachable = true;
-    clock.advance(5000);
+    clock.advance(60000);
     await flush();
     expect(relay.client.state).toBe('connected');
 
@@ -40,12 +43,19 @@ describe('the connection', () => {
     await flush();
     expect(dials()).toBe(before + 1);
     expect(relay.client.state).toBe('unreachable');
-    clock.advance(4999);
+    // The retries after a drop keep backing off too: 10 s, then 20 s.
+    clock.advance(9999);
     await flush();
     expect(dials()).toBe(before + 1);
     clock.advance(1);
     await flush();
     expect(dials()).toBe(before + 2);
+    clock.advance(19999);
+    await flush();
+    expect(dials()).toBe(before + 2);
+    clock.advance(1);
+    await flush();
+    expect(dials()).toBe(before + 3);
   });
 
   it('reports refused with the host’s reason when it refuses the connection, and dials no more once closed', async () => {
